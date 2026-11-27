@@ -536,6 +536,68 @@ _MIDCENTURY_KW = ("mid-century", "midcentury", "mid century", "mod", "retro pop"
                   "checkerboard", "60s", "70s", "미드센츄리", "모드", "레트로")
 
 
+# 트로트/디스코(아모르파티式 뽕짝 디스코) → 레트로 디스코 EMBLEM. 시티팝→synthwave와 구분되는 별도 무드:
+# 미러볼 스파클 + 골드/핫핑크/시안 네온 레터링 + 골드 더블프레임. (synthwave=차가운 네온 밤, disco=뜨거운 파티.)
+_DISCO_KW = ("트로트", "trot", "디스코", "disco", "뽕짝", "아모르", "amor fati", "amor",
+             "펑크", "funk", "disco-trot", "trot disco", "euro disco", "나이트")
+
+
+def make_disco_card(title, out, *, kicker="", credit="", W=1080, H=1920, vpos=0.19):
+    """★트로트·디스코 EMBLEM (아모르파티 무드): 뜨거운 파티 톤 — 딥퍼플→마젠타 글로시 패널 + 골드/핫핑크
+    더블 프레임 + 코너 미러볼 스파클 + 골드→핫핑크→시안 세로 그라데 레터링. synthwave(차가운 네온 밤
+    드라이브)와 확실히 구분(그래서 시티팝과 트로트가 같은 카드로 안 수렴). ★vpos 상단(0.19)=얼굴 안 가림.
+    디자인 패널로 가독성 확보(맨글자·블링떡칠 금지)."""
+    BLK, SB = FONT["black"], FONT["bold"]
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
+    f_t = _load(BLK, 150)
+    while d.textlength(title, font=f_t) > W * 0.70 and f_t.size > 80:
+        f_t = _load(BLK, f_t.size - 4)
+    f_k, f_c = _load(SB, 34), _load(SB, 28)
+    tw = d.textlength(title, font=f_t)
+    pw = min(W - 80, int(max(tw, d.textlength(kicker, font=f_k)) + 160)); ph = 430
+    cx, cy = W / 2, H * vpos
+    x0, y0, x1, y1 = cx - pw/2, cy - ph/2, cx + pw/2, cy + ph/2
+    # glossy purple→magenta party panel
+    pan = Image.new("RGBA", (int(pw), int(ph)), (0, 0, 0, 0)); pdd = ImageDraw.Draw(pan)
+    for yy in range(int(ph)):
+        t = yy / ph
+        pdd.line([(0, yy), (pw, yy)], fill=(int(46 + 92*t), int(10 + 14*t), int(58 + 40*t), 236))
+    m = Image.new("L", (int(pw), int(ph)), 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, pw-1, ph-1], radius=28, fill=255)
+    img.paste(pan, (int(x0), int(y0)), m)
+    # gold outer + hot-pink inner frame
+    d.rounded_rectangle([x0, y0, x1, y1], radius=28, outline=(240, 205, 110, 245), width=5)
+    d.rounded_rectangle([x0+12, y0+12, x1-12, y1-12], radius=20, outline=(255, 120, 190, 170), width=2)
+    # corner mirrorball sparkles (4-point star + tiny dots)
+    def sparkle(ox, oy, s, col):
+        d.polygon([(ox, oy-s), (ox+s*.22, oy-s*.22), (ox+s, oy), (ox+s*.22, oy+s*.22), (ox, oy+s),
+                   (ox-s*.22, oy+s*.22), (ox-s, oy), (ox-s*.22, oy-s*.22)], fill=col)
+    for ox, oy in [(x0+14, y0+14), (x1-14, y0+14), (x0+14, y1-14), (x1-14, y1-14)]:
+        sparkle(ox, oy, 12, (255, 236, 160, 255))
+    d.text((cx - d.textlength(kicker, font=f_k)/2, y0+54), kicker, font=f_k, fill=(255, 196, 120, 255))
+    dy = y0 + 108; hl = tw * 0.33
+    d.line([cx-hl, dy, cx-22, dy], fill=(255, 150, 200, 235), width=3)
+    d.line([cx+22, dy, cx+hl, dy], fill=(255, 150, 200, 235), width=3); sparkle(cx, dy, 9, (255, 236, 160, 255))
+    # gold → hot-pink → cyan disco-neon gradient lettering
+    tb = d.textbbox((0, 0), title, font=f_t, stroke_width=4); bw, bh = tb[2]-tb[0], tb[3]-tb[1]
+    tmask = Image.new("L", (bw+8, bh+8), 0); ImageDraw.Draw(tmask).text((-tb[0]+4, -tb[1]+4), title, font=f_t, fill=255)
+    grad = Image.new("RGBA", (bw+8, bh+8), (0, 0, 0, 0)); gd = ImageDraw.Draw(grad)
+    stops = [(0, (255, 232, 150)), (.34, (255, 196, 92)), (.52, (255, 118, 180)), (.72, (236, 120, 210)), (1, (120, 226, 236))]
+    for yy in range(bh+8):
+        t = yy/(bh+8); col = stops[-1][1]
+        for i in range(len(stops)-1):
+            a, ca = stops[i]; b2, cb = stops[i+1]
+            if a <= t <= b2:
+                f = (t-a)/(b2-a); col = tuple(int(ca[k]+(cb[k]-ca[k])*f) for k in range(3)); break
+        gd.line([(0, yy), (bw+8, yy)], fill=col+(255,))
+    grad.putalpha(tmask)
+    tx, ty = int(cx - bw/2), int(dy + 36)
+    d.text((tx-tb[0]+4, ty-tb[1]+4), title, font=f_t, fill=(30, 8, 26, 255), stroke_width=4, stroke_fill=(30, 8, 26, 255))
+    img.alpha_composite(grad, (tx, ty))
+    if credit:
+        d.text((cx - d.textlength(credit, font=f_c)/2, y1-58), credit, font=f_c, fill=(255, 214, 150, 255))
+    img.save(out); return out
+
+
 def auto_card(title, out, *, style="", kicker="", credit="", **kw):
     """★에이전트 진입점: 곡 style 문자열에서 무드를 자동 선택해 카드를 만든다.
     kicker 미지정 시 채널 기본 키커. MV 빌더는 항상 이걸 호출해 타이틀을 자동 생성한다.
@@ -543,6 +605,9 @@ def auto_card(title, out, *, style="", kicker="", credit="", **kw):
     if not kicker:
         kicker = "♪ 랴니레오 오리지널 M/V"
     s = (style or "").lower()
+    if any(k in s for k in _DISCO_KW):
+        return make_disco_card(title, out, kicker=kicker, credit=credit,
+                               **{k: v for k, v in kw.items() if k in ("vpos", "W", "H")})
     if any(k in s for k in _SNOW_KW):
         return make_snow_card(title, out, kicker=kicker, credit=credit,
                               **{k: v for k, v in kw.items() if k in ("vpos", "W", "H")})

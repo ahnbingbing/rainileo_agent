@@ -29,20 +29,33 @@ ROOT = Path(__file__).resolve().parent.parent
 SEEDANCE = ROOT / "scripts" / "animate_seedance_i2v.py"
 log = logging.getLogger("scripts.mv_render")
 
-# Positive-phrased character locks (Seedance negation-averse). Keep load-bearing markings.
-LOCK_RYANI = ("Keep the small black French bulldog exactly — flat bat-eared face, thin white blaze, "
-              "white chin and chest, white toe tips, slim build; she stays TAILLESS with a short smooth "
-              "rounded rear.")
+# Positive-phrased character locks (Seedance negation-averse). The i2v INPUT is the approved still,
+# which already has the correct fine markings — so the lock must say "keep them AS SHOWN, unchanged",
+# NOT re-list "white blaze and chest". Naming the markings invites Seedance to ENLARGE/thicken them
+# (PD frame-QC: Ryani's markings thickened in the i2v even though the still was clean). Mirror the
+# still-prompt lesson: don't re-describe what the image shows; lock it to preserve.
+LOCK_RYANI = ("Keep the small black French bulldog exactly as she already appears in the image — flat "
+              "bat-eared face, TAILLESS with a short smooth rear; keep her white markings fine and "
+              "UNCHANGED, do not thicken, widen, or enlarge any of her white.")
 # Cat-tail continuity (i2v): Seedance can detach Leo's orange tail into a separate floating shape
 # behind the car as it animates. His tail stays physically attached to his own body — one whole cat,
 # no stray floating orange tail/shape.
 _LEO_TAIL_I2V = ("his long orange tail stays attached to his own body and sways gently, never a "
                  "separate or floating orange shape")
-LOCK_LEO = ("Keep the orange tabby cat exactly — dark M-forehead stripes, pale chest, chartreuse eyes, "
-            f"and {_LEO_TAIL_I2V}.")
-LOCK_BOTH = ("Keep the orange tabby cat (" + _LEO_TAIL_I2V + ") and the small black French bulldog "
-             "(bat ears, white blaze and chest, slim, TAILLESS with a short smooth rear) exactly — the "
-             "dog never has a tail, and both stay comparable in size.")
+LOCK_LEO = ("Keep the orange tabby cat exactly as he already appears in the image — dark M-forehead, "
+            f"chartreuse eyes; {_LEO_TAIL_I2V}.")
+LOCK_BOTH = ("Keep both animals exactly as they already appear in the image. The orange tabby cat: "
+             + _LEO_TAIL_I2V + ". The small black French bulldog: bat ears, TAILLESS, and keep her white "
+             "markings fine and UNCHANGED — do not thicken, widen, or enlarge her white. The dog never "
+             "grows a tail and both stay comparable in size.")
+# Distance-aware lock for WS/aerial: at that scale the detailed marking lock backfires — Seedance
+# ENLARGES the named white blaze/chest and splits the "swaying tail" into a separate floating/under-car
+# shape (PD frame-QC: thick WS markings + detached tail at 47-49s). So mirror the still's WS _FRAMING
+# ("silhouette, markings not enlarged") instead of naming markings: keep them small and whole.
+LOCK_WS = ("Keep the pets tiny and whole — a small mostly-black TAILLESS French bulldog (she has NO tail) "
+           "and a small orange cat, read as little silhouettes. Do NOT enlarge or emphasize the dog's "
+           "white markings, keep each animal as one clean body, and the dog never grows a tail or any "
+           "separate/floating tail shape.")
 
 # Camera-move → Seedance phrasing. The conti-Director emits an OPEN vocabulary (lateral tracking,
 # static hold, crane-down orbit, low side tracking, whip pan …), so resolve by KEYWORD rather than
@@ -73,7 +86,20 @@ def _cam_phrase(cam: str | None) -> str:
     return "Camera moves slowly and gently."
 
 
-def _lock(subject: str) -> str:
+def _lock(subject: str, shot: str = "") -> str:
+    """Shot-aware character lock — MUST mirror the still's build_prompt shot handling, or i2v
+    re-introduces what the still correctly dropped:
+      • insert / detail cut → NO lock at all. The still has no full pet (just an object/paw/blanket);
+        ordering Seedance to "keep the cat and dog" makes it HALLUCINATE pets into a pet-less frame
+        (PD: equalizer inserts grew pets; Ryani peeked out from under the blanket).
+      • WS / aerial → distance lock (silhouette, markings not emphasized) — naming markings here
+        inflates them and splits the tail at small scale.
+      • CU / MS / ECU → full per-subject marking lock (detail is wanted and holds)."""
+    sh = (shot or "").strip().lower()
+    if sh == "insert":
+        return ""
+    if sh in ("ws", "aerial"):
+        return LOCK_WS
     s = (subject or "both").lower()
     return LOCK_RYANI if s == "ryani" else LOCK_LEO if s == "leo" else LOCK_BOTH
 
@@ -103,7 +129,11 @@ def motion_prompt(cut: dict) -> str:
         cam += " Hold a constant focal length — do not zoom in or out; only the stated camera move happens."
     if not motion.endswith((".", "!")):
         motion += "."
-    return f"{motion} {cam} {_lock(cut.get('subject'))}"
+    # Inserts are detail shots of an object only — say so positively (Seedance is negation-averse) so
+    # it animates the object, not a conjured subject.
+    insert_framing = "This is a detail shot of the object only. " if (cut.get("shot_size") or "").strip().lower() == "insert" else ""
+    lock = _lock(cut.get("subject"), cut.get("shot_size"))
+    return f"{motion} {insert_framing}{cam} {lock}".strip().replace("  ", " ")
 
 
 def render_cut(cut: dict, out_dir: Path, *, seconds: int = 5, fast: bool = True) -> Path | None:

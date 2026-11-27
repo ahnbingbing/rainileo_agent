@@ -37,22 +37,26 @@ LEO = ("a photorealistic orange tabby cat — dark M-stripe forehead, cream chee
        "chartreuse yellow-green eyes, pink nose, one orange cat tail")
 RYA = ("a photorealistic small black FEMALE French bulldog, NO TAIL — compact healthy build (not "
        "whippet-thin, not stocky-broad), flat brachycephalic face, smooth upright bat ears with no fur "
-       "tufts. Markings stay fine: a THIN pencil-width white blaze up the muzzle (never thick/wide), a "
-       "neat white chin and chest patch, white toe tips; nape and whole back solid black")
+       "tufts. Her white markings are SMALL and understated like the real dog: a THIN pencil-width white "
+       "blaze up the muzzle (never a thick or wide stripe), a little white chin, and only a SMALL narrow "
+       "white chest patch — NOT a big white bib spreading across the chest; white toe tips; nape, "
+       "shoulders, and whole back solid black")
 # Ryani anatomy guard (§6): she is spayed female — gpt-image must not add male anatomy on splay/belly poses.
 RYA_ANAT = "Ryani's underbelly is smooth featureless black fur, no genitalia."
 # Cat-tail continuity guard: gpt-image renders Leo's tail as a SEPARATE floating object or drapes it on
 # the car. His tail is ONE continuous part of his body.
 LEO_TAIL = ("Leo is one whole cat: his orange tail grows from his own rump and stays attached — no "
-            "separate, floating, or detached orange tail anywhere, never draped on the car.")
+            "separate, floating, or detached orange tail anywhere, never draped on props or scenery.")
 NO_HUMANS = "No humans anywhere in the frame — no hands, no arms, no people; only the pet(s)."
-# Physical-plausibility prior (VLIPP-style). T2I models follow text but violate physical commonsense
-# (PhyBench/OmniPhys) — wrong steering side, a pet outside/clipping the car, warped scale, ghosted
-# limbs. Stated as HARD facts; a physically-clean still is also a cleaner i2v keyframe (PhysGen/K2V).
-PHYSICS = ("Physically correct: the steering wheel is on the LEFT. Each pet's whole body is inside the "
-           "cabin — nothing outside, on top of, or clipping the car. Correct scale — the dog only "
-           "slightly bigger than the cat. Exactly one clean body per animal, no doubled or ghosted "
-           "limbs; obey gravity, nothing floats or merges into the car.")
+# Physical-plausibility prior (VLIPP-style), SCENE-AGNOSTIC. T2I models violate physical commonsense
+# (PhyBench/OmniPhys) — warped scale, ghosted/doubled limbs, floating bodies. MUST stay car-free: this
+# is injected into EVERY MV, so any car-specific wording ("steering wheel", "inside the cabin") would
+# hallucinate a car into a car-less set (the mv_ryamor dance-floor cuts grew a Mini). The recurring
+# vehicle/set of a given MV belongs to that MV's art_direction + CANONICAL_LOCK, never here.
+PHYSICS = ("Physically correct: correct relative scale — the dog is only slightly bigger than the cat, "
+           "neither shrunken, ballooned, nor warped. Exactly one clean body per animal — no duplicated, "
+           "doubled, or ghosted limbs, heads, or tails. Both pets rest naturally on solid ground; obey "
+           "gravity, nothing floats or merges into the background or props.")
 PHOTO = ("Photorealistic cinematic DSLR photograph, real fur and real materials, natural photographic "
          "lighting, NOT cartoon, NOT CGI, NOT illustration. 9:16 vertical.")
 
@@ -72,14 +76,17 @@ def _refs_and_identity(subject: str) -> tuple[list[str], str]:
 
 
 # Canonical role-label (official gpt-image multi-ref guide: give each input ref a ROLE, don't re-describe
-# in text what the image already shows). The LAST ref image is the canonical car+pets; text alone can't
-# lock geometry (the cross-shot drift root), so the image carries it and this only names the role +
-# the few invariants the image can't disambiguate (LEFT wheel, relative scale, windshield-clip physics).
+# in text what the image already shows). The LAST ref image is the per-MV canonical; text can't lock
+# geometry (the cross-shot drift root), so the image carries it and this only names the role. MUST stay
+# SCENE-AGNOSTIC: it is added to any MV that sets a canonical, so any car-specific wording ("steering
+# wheel", "windshield") would hallucinate a car into a car-less set. A car MV's car-specifics live in
+# that MV's art_direction + its canonical IMAGE, not here.
 CANONICAL_LOCK = (
-    "CANONICAL REF (final image): match the car exactly — same body, chrome wire wheels, and normal-size "
-    "LEFT-side steering wheel; keep the pets small and seated at the same relative size (dog slightly "
-    "bigger than cat), not giant heads filling the car. The windshield frame is a solid object in front "
-    "of the cabin — ears stay clear of it, never clipping through.")
+    "CANONICAL REF (final image): match it exactly for the two pets' appearance — identical markings "
+    "(the TAILLESS dog's fine white blaze/chin/chest/paws, the cat's tabby markings) and identical "
+    "relative size (the dog is slightly bigger than the cat) — and for any recurring vehicle, prop, or "
+    "set it shows. Keep all of these consistent across every shot; do not redesign, recolour, or drift "
+    "them between cuts.")
 
 
 # Shot-size must be REALIZED in the still, not just labeled — else every cut comes out a medium
@@ -93,12 +100,12 @@ CANONICAL_LOCK = (
 _FRAMING = {
     "ECU":    "Extreme close-up: fill the frame with the single detail named below; everything else out of frame.",
     "CU":     "Close-up: the named subject fills most of the frame, tight and intimate, shallow depth of field.",
-    "MS":     "Medium shot: the two pets from the chest up in the car, balanced, some surroundings visible.",
-    "WS":     "Wide shot: the whole car is SMALL in a big neon cityscape with lots of environment; the pets "
-              "are tiny — read as silhouette and base colour (dark dog, orange cat), markings not enlarged.",
+    "MS":     "Medium shot: the two pets from the chest up, balanced, some surroundings visible.",
+    "WS":     "Wide shot: the pets are SMALL in a big environment with lots of surroundings — read as "
+              "silhouette and base colour (dark dog, orange cat), markings not enlarged.",
     "insert": "Tight insert / detail shot: fill the frame with ONLY the object or detail named below — "
               "the pets are NOT the subject of this shot.",
-    "aerial": "Aerial / high crane: looking down on the car from high above, the city spread below.",
+    "aerial": "Aerial / high crane: looking down from high above, the scene spread below.",
 }
 
 
@@ -112,10 +119,9 @@ def is_rear_view(cut: dict) -> bool:
             or ("taillight" in d and "rear" in d))
 
 
-_REAR_CAMERA = ("CAMERA IS BEHIND THE CAR looking forward from the rear: we see the back of the car and "
-                "the pets from behind; the empty back seat fills the near foreground, the pets sit ahead "
-                "in the front seats and turn their heads back over their shoulders toward this rear "
-                "camera. Clear depth: foreground seat, mid-ground pets, distant sky beyond.")
+_REAR_CAMERA = ("CAMERA IS BEHIND THE SUBJECTS looking forward from the rear: we see the pets from "
+                "behind, turning their heads back over their shoulders toward this rear camera. Clear "
+                "depth: something in the near foreground, the pets mid-ground, distant background beyond.")
 
 
 def build_prompt(cut: dict, style: str | None = None, canonical: bool = False,
@@ -306,6 +312,7 @@ def main() -> int:
             and c.get("still_strategy") != "real_footage"]
     if not todo:
         ap.error("--only <tags> or --all or --contact (no AV cuts matched)")
+    from agents.mv_producer import save_manifest, file_hash
     done = []
     for c in todo:
         try:
@@ -313,9 +320,17 @@ def main() -> int:
                           scene_setting=scene_by_id.get(c.get("scene_id")))
             print("OK", p.name)
             done.append(p)
+            # Record the new still onto the cut so the render stage finds it. Without this the manifest's
+            # still.path stays stale/None and stage_render fails "no still to animate" (the footgun that
+            # bit c05/c01b/mv04v2 — regenerating a still but the manifest still pointing elsewhere).
+            c.setdefault("still", {})["path"] = str(p.relative_to(ROOT))
+            c["still"]["hash"] = file_hash(p)
+            c["still"]["version"] = int(p.stem.rsplit("_v", 1)[1]) if "_v" in p.stem else c["still"].get("version", 0)
+            c.setdefault("change_flags", {})["render_dirty"] = True  # still changed → re-render this cut
         except Exception as e:  # noqa: BLE001
             print("FAIL", c["tag"], str(e)[:200])
     if done:
+        save_manifest(m)
         build_contact_sheet(done, mv_dir(a.slug) / "contact_sheet.png")
     return 0
 

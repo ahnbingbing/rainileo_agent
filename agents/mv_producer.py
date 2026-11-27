@@ -27,11 +27,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Callable
 
 ROOT = Path(__file__).resolve().parent.parent
+log = logging.getLogger("agents.mv_producer")
 
 # Load the repo .env (SUNO / GOOGLE / BYTEPLUS / FAL keys live here) — the same explicit
 # load the leaf scripts do. Without this, running `python -m agents.mv_producer` only sees
