@@ -1302,7 +1302,14 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   실footage 검증. lockstep=모든 edit_effect 체크 startswith("split_")로 통일(트립틱/쿼드 인식). `RF_SPLIT_ENFORCE=1`로
   옛 재제안 복원·`RF_SPLIT_AUTOCOMPOSE=0`로 자동구성 끔. **★교훈(이 fix의 피): "집행하지 마라"≠"하지 마라" — 선호를
   재제안으로 *집행*하면 churn이지만, *결정론적으로 직접 해주면* 집행도 churn도 아니다(선호를 공급쪽에서 실현,
-  거부쪽 집행 금지 — [[rf_bothpet_pool_build_floor]] 원칙의 split 버전). bias-only로 "안 하는" 건 PD가 원한 게 아니었다.** **★★메타교훈(이 세션 3연속 오진의 피):
+  거부쪽 집행 금지 — [[rf_bothpet_pool_build_floor]] 원칙의 split 버전). bias-only로 "안 하는" 건 PD가 원한 게 아니었다.**
+  **★통합 갭(E2E로만 드러남): 생성단계(propose)에서 split을 구성해도 `_render_realfootage_with_retry`의
+  에디터/Giri 재제안이 cur_concept를 fresh 5컷으로 재빌드해 split을 버린다 — 에디터 LLM(_run_editor)이 RF의 진짜
+  authority다([[rf_editing_direction_memories]] 재확인). 수정=자동구성을 **렌더 직전 chokepoint**(`_render_realfootage_direct`
+  호출 바로 앞)에서 self-gating(대비신호+both+no-split 내부체크)으로 재적용 → 몇 번 재제안하든 최종 렌더 컨셉에 산다.
+  E2E 증명=두 펫 대비→3컷 트립틱 구성→split-triptych 프리렌더 발동→18.5MB 에피소드. ★메타=통계·유닛 통과가 아니라
+  풀 E2E(끝까지 렌더)에서만 "propose엔 있는데 render엔 없는" 유실이 보였다 — PD의 "끝까지 돌려 봐라" 재확인. 스테이지별로
+  로그 dir을 정확히 추적 안 해 stale sources.json을 반복 오독한 것도 교훈.** **★★메타교훈(이 세션 3연속 오진의 피):
   "요 근래 생겼다"는 최근-변경을 가리킨다 — 오래된 코드패턴(FD누수·_db())을 근본으로 지목하기 전에 *언제부터*인지
   먼저 물어라. 그리고 self-heal 진단 아티팩트는 *마지막* 실패상태(6라운드 끝)를 본다 — 트리거는 *첫* 반려 사유
   (배치 로그 앞부분)에 있지 종착 Errno에 있지 않다. 증상(비용·FD)을 캡하는 건 출혈은 멈추지만 근본이 아니다 —
