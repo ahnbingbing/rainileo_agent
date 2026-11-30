@@ -1286,6 +1286,21 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   캡하지 말고 "루프가 *왜 도느냐*"를 파라 — 여기선 자원 누수가 propose를 죽여 self-heal을 *불러왔고*, grind가 누수를
   *가속*하는 양방향 스파이럴이었다. 그리고 진단 LLM의 fix_file은 환각(없는 파일)이어도 트레이스백의 Errno/에러종류는
   실측이다 — 환각은 무시하되 에러 시그니처는 믿어라.** cf C19(진단 환각)·[[rf_selfheal_propose_cost]].
+  **★★★최종 정정 — self-heal이 *도는* 진짜 트리거 = split 구조게이트(PD "FD? 이상한데. 이전엔 괜찮다가 요 근래
+  RF 바꾸고 생긴 건데"):** FD/비용은 둘 다 *증상*이었다(FD는 grind 끝의 종착 붕괴, 36×는 증폭). launch.err.log이
+  근본을 못 박았다 — **구조게이트 반려 32건 중 17건이 split 넛지**("두 펫 대비 훅인데 split 안 씀 → split_vertical
+  써라"), 그리고 그 첫 반려(log line 50331)가 첫 Errno 24(52542)보다 ~2000줄 *먼저*다 → **게이트 반려가 grind를
+  트리거하고 FD 고갈은 결과.** 메커니즘=11-17 split 작업이 `_rf_structure_issues`에 "두 펫 대비면 split 강제"
+  재제안을 넣었는데 **Writer는 cross-cut 디폴트라 split을 안 만든다**(주석이 자백: "허용≠행동 … 0 splits")→매
+  two-pet 컨셉이 수렴 못 하고 churn→reviewer-rewrite×self-heal 중첩→FD 고갈·비용. Fix(cc05d53)=**split은
+  요구 아닌 *선호***(PD "가능하면 쓰라는거지 매번은 아냐" — both-pet 우선순위-아닌-요구 원칙과 동일): bias는
+  upstream Director(프로미넌트 클립으로 구성)에 두고 producer post-write 재제안 제거, cross-cut도 ship.
+  `RF_SPLIT_ENFORCE=1` 복원. 체커는 split 미집행이라 lockstep 유지. **★★메타교훈(이 세션 3연속 오진의 피):
+  "요 근래 생겼다"는 최근-변경을 가리킨다 — 오래된 코드패턴(FD누수·_db())을 근본으로 지목하기 전에 *언제부터*인지
+  먼저 물어라. 그리고 self-heal 진단 아티팩트는 *마지막* 실패상태(6라운드 끝)를 본다 — 트리거는 *첫* 반려 사유
+  (배치 로그 앞부분)에 있지 종착 Errno에 있지 않다. 증상(비용·FD)을 캡하는 건 출혈은 멈추지만 근본이 아니다 —
+  PD가 두 번 "그게 근본이 아니잖아"로 교정해야 했다.** 이건 또 하나의 lockstep 깨짐(체커가 생성기 못 만드는 걸
+  집행, cf [[giri_title_defect_class]] 계열)·생성기 안 가르치고 게이트만 켜면 무한 churn.
 - **C19. 선택은 게이트가 무엇을 버릴지 알아야 한다 — 원시 길이로 고르면 렌더가 gutting한다(7/30, C16 연장)** —
   7/30 18:00·21:00 RF가 self-heal 6라운드 다 쓰고 빈 슬롯. self-heal LLM 진단은 또 환각(없는 파일
   `real_footage_storyteller.py`/`vlm_tagger.py` 지목 — C16 가드가 low_confidence로 잡음). 배치 로그 원문이
