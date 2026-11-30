@@ -1275,6 +1275,17 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   갈아도 같은 빈 슬롯이니, 조기중단은 품질을 안 잃고 비용만 끊는다(empty-slot 근본은 자동복구가 '실제로 복구' 못한
   것[C15]인데, 복구 불가를 빨리 인정하는 게 복구의 일부다).** cf [[empty_slot_fresh_exhaustion_neverused]]·
   **메타: 미계측 비용은 안 보이는 비용 — chokepoint만 재는 ledger는 재실행 × 미계측 스테이지를 통째 놓친다.**
+  **★★더 깊은 근본(PD 교정 "비용 캡은 증상, self-heal이 *도는* 이유를 잡아라"): self-heal이 도는 진짜 이유 =
+  파일 디스크립터 누수(8bece74).** self-heal 진단 아티팩트(11-29·12-01)가 명시: *"File handle leak ...
+  [Errno 24] Too many open files when trying to open 'realfootage_concept.md'"*. 스파이럴 메커니즘=**장기 실행
+  VM 봇이 FD를 누수→결국 propose 프롬프트 파일조차 못 염→propose 실패→빈 슬롯→self-heal→grind가 핸들을 더
+  염→매 라운드 Errno 24로 실패→최대 비용·0편.** 누수 2원: ①`producer._db()`가 호출마다 새 sqlite 연결(propose당
+  ~34× 인라인 인자, 거의 안 닫고 GC 의존)→thread-local 1연결/스레드 재사용(각 슬롯 자기 스레드, liveness 자가치유,
+  2개 close 사이트 가드; `PRODUCER_DB_REUSE=0`) ②모든 LLM/VLM 홉이 새 HTTP 클라이언트(httpx 연결풀)→프로바이더
+  싱글톤 재사용+per-call `with_options`로 timeout 유지(`LLM_CLIENT_REUSE=0`). **★교훈=비용 폭주의 증상(36×)만
+  캡하지 말고 "루프가 *왜 도느냐*"를 파라 — 여기선 자원 누수가 propose를 죽여 self-heal을 *불러왔고*, grind가 누수를
+  *가속*하는 양방향 스파이럴이었다. 그리고 진단 LLM의 fix_file은 환각(없는 파일)이어도 트레이스백의 Errno/에러종류는
+  실측이다 — 환각은 무시하되 에러 시그니처는 믿어라.** cf C19(진단 환각)·[[rf_selfheal_propose_cost]].
 - **C19. 선택은 게이트가 무엇을 버릴지 알아야 한다 — 원시 길이로 고르면 렌더가 gutting한다(7/30, C16 연장)** —
   7/30 18:00·21:00 RF가 self-heal 6라운드 다 쓰고 빈 슬롯. self-heal LLM 진단은 또 환각(없는 파일
   `real_footage_storyteller.py`/`vlm_tagger.py` 지목 — C16 가드가 low_confidence로 잡음). 배치 로그 원문이
