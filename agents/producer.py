@@ -4505,10 +4505,24 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
             _contrast = any(k in _txt for k in
                             ("대비", "각자", "동시", "vs", "반면", "는데", "따로", "반대", "한쪽", "달라", "둘 다"))
             if _both and _contrast and not _has_split and len(_cuts0) >= 2:
-                _issues = list(_issues) + [
-                    "[split] 두 펫 대비가 훅인데 split을 안 썼다 — 레오/랴니 대비 beat를 번갈아 자르지 말고 "
-                    "한 컷을 edit_effect=split_vertical + secondary_asset_id로 두 클립을 동시에 보여줘라 "
-                    "(대비는 '동시에 보일 때' 터진다; 비슷한 샷 크기끼리 짝지어라)."]
+                # PD 2026-11-30: split is a PREFERENCE, not a requirement — the SAME principle
+                # PD set for both-pet (priority-not-requirement, line ~4517). Enforcing it by
+                # RE-PROPOSE was the dominant root of the recent RF churn: the Writer defaults to
+                # cross-cutting ("허용≠행동" — this very comment admits "0 splits"), so a two-pet
+                # concept re-proposed on EVERY pass and NEVER converged → reviewer-rewrite ×
+                # self-heal grind → FD exhaustion → the $490/day runaway (17 of 32 structure-gate
+                # rejections in the 11-29 blowup log were THIS nudge). The split bias lives
+                # UPSTREAM (the Director composes splits from prominent clips); here we only
+                # SURFACE the preference, we do NOT grind. A cross-cut two-pet concept ships fine.
+                # RF_SPLIT_ENFORCE=1 restores the hard re-propose.
+                if os.getenv("RF_SPLIT_ENFORCE", "0") == "1":
+                    _issues = list(_issues) + [
+                        "[split] 두 펫 대비가 훅인데 split을 안 썼다 — 레오/랴니 대비 beat를 번갈아 자르지 말고 "
+                        "한 컷을 edit_effect=split_vertical + secondary_asset_id로 두 클립을 동시에 보여줘라 "
+                        "(대비는 '동시에 보일 때' 터진다; 비슷한 샷 크기끼리 짝지어라)."]
+                elif progress_cb:
+                    progress_cb(":information_source: split 선호(두 펫 대비) — bias only, 재제안 안 함 "
+                                "(cross-cut도 OK; split 구성은 Director 몫)")
         # PD 2026-11-19 (B #2): the directive asked for BOTH pets but the concept came out
         # single-pet — the exact drift the pool floor (#1) targets, caught here post-write as
         # the backstop. The split-nudge above only fires when the concept is ALREADY both-pet;
