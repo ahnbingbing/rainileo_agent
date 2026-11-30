@@ -63,6 +63,17 @@ def _cache_on() -> bool:
     return os.getenv("VLM_GROUNDING_CACHE", "1") != "0"
 
 
+def _oai_client():
+    """Shared singleton OpenAI client (FD-leak fix) — one connection pool, reused across
+    all grounding calls. Falls back to a fresh client if the shared helper is unavailable."""
+    try:
+        from agents.llm_cascade import _openai_client
+        return _openai_client()
+    except Exception:
+        from openai import OpenAI
+        return OpenAI(max_retries=0)
+
+
 def _ground_cache_key(ident: str, pd_notes, captured_iso, tag: str) -> str:
     cfg = (os.getenv("VLM_GROUNDING_MODEL_2", "gpt-4o-mini"),
            os.getenv("VLM_GROUNDING_ENSEMBLE", "1"),
@@ -301,7 +312,11 @@ def ground_frames(frames: list[Path], pd_notes: str | None = None,
         content.append({"type": "image_url",
                         "image_url": {"url": f"data:image/jpeg;base64,{b64}", "detail": _detail}})
 
-    cl = OpenAI(timeout=int(os.getenv("VLM_GROUNDING_TIMEOUT", "90")), max_retries=2)
+    # Reuse the singleton OpenAI client (PD 2026-11-30 FD-leak root): a fresh client per
+    # grounding call leaked an httpx connection pool; grounding runs × cuts × frames ×
+    # reproposes, so it was a top FD leaker → [Errno 24] → propose failed → self-heal grind.
+    cl = _oai_client().with_options(
+        timeout=int(os.getenv("VLM_GROUNDING_TIMEOUT", "90")), max_retries=2)
 
     def _create(with_schema: bool):
         kw = dict(model=model or _GROUNDING_MODEL, max_tokens=500,
@@ -474,7 +489,8 @@ def read_action(file_path: str, kind: str = "video", pd_notes: str | None = None
         content.append({"type": "image_url",
                         "image_url": {"url": f"data:image/jpeg;base64,{b64}", "detail": _detail}})
     try:
-        cl = OpenAI(timeout=int(os.getenv("VLM_GROUNDING_TIMEOUT", "90")), max_retries=2)
+        cl = _oai_client().with_options(
+            timeout=int(os.getenv("VLM_GROUNDING_TIMEOUT", "90")), max_retries=2)
         r = cl.chat.completions.create(model=_GROUNDING_MODEL, max_tokens=300,
                                        messages=[{"role": "user", "content": content}])
         txt = (r.choices[0].message.content or "").strip()

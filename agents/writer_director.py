@@ -154,7 +154,8 @@ def _call_anthropic_raw(system: str, user: str, *, model: str,
                           cache_system: bool = True) -> str:
     """Pure Anthropic call (no fallback). Used directly when we need to
     fail explicitly, and wrapped by _call_anthropic for the fallback path."""
-    client = anthropic.Anthropic()
+    from agents.llm_cascade import _anthropic_client  # singleton (FD-leak fix 2026-11-30)
+    client = _anthropic_client()
     if cache_system:
         # Prompt caching: the breakpoint sits on the SYSTEM block, which must stay
         # byte-identical across requests for the cache to hit (notes/model_prompting_guides.md
@@ -206,7 +207,9 @@ def _call_openai_fallback(system: str, user: str, max_tokens: int = 16000) -> st
         from openai import OpenAI
     except ImportError:
         raise RuntimeError("openai package not installed")
-    client = OpenAI(timeout=int(os.getenv("LLM_TIMEOUT_S", "45")), max_retries=0)
+    from agents.llm_cascade import _openai_client  # singleton (FD-leak fix 2026-11-30)
+    client = _openai_client().with_options(
+        timeout=int(os.getenv("LLM_TIMEOUT_S", "45")), max_retries=0)
     model = os.environ.get("OPENAI_FALLBACK_MODEL", _models.OPENAI_TEXT)
     # PD 2026-06-09: pass the output-token budget (was unset → could truncate the
     # large Director JSON). gpt-4.1 uses max_completion_tokens.
@@ -235,8 +238,8 @@ def _call_gemini_fallback(system: str, user: str, max_tokens: int = 16000) -> st
     # call (intermittent googleapis DNS flakiness) — that stalled av slots for ~40min.
     from google import genai as _genai
     from google.genai import types as _gtypes
-    gclient = _genai.Client(api_key=api_key, http_options=_gtypes.HttpOptions(
-        timeout=int(os.getenv("LLM_TIMEOUT_S", "45")) * 1000))
+    from agents.llm_cascade import _genai_client  # singleton (FD-leak fix 2026-11-30)
+    gclient = _genai_client(api_key, int(os.getenv("LLM_TIMEOUT_S", "45")) * 1000)
     model_name = os.environ.get("GEMINI_FALLBACK_MODEL", _models.GEMINI_TEXT)
     # PD 2026-06-09 (THE truncation bug): Gemini defaults max_output_tokens to ~8k,
     # so the Director's ~20k-token JSON was silently CUT OFF mid-sentence (set_description
@@ -1958,7 +1961,9 @@ def _call_openai_text(system: str, user: str, model: str = _models.OPENAI_TEXT) 
         from openai import OpenAI
     except ImportError:
         raise RuntimeError("openai package not installed")
-    client = OpenAI(timeout=int(os.getenv("LLM_TIMEOUT_S", "45")), max_retries=0)
+    from agents.llm_cascade import _openai_client  # singleton (FD-leak fix 2026-11-30)
+    client = _openai_client().with_options(
+        timeout=int(os.getenv("LLM_TIMEOUT_S", "45")), max_retries=0)
     resp = client.chat.completions.create(
         model=model,
         messages=[
@@ -1980,8 +1985,8 @@ def _call_gemini_text(system: str, user: str,
     # the last 600s sink → ~1h45m av runs).
     from google import genai as _genai
     from google.genai import types as _gtypes
-    gclient = _genai.Client(api_key=api_key, http_options=_gtypes.HttpOptions(
-        timeout=int(os.getenv("LLM_TIMEOUT_S", "45")) * 1000))
+    from agents.llm_cascade import _genai_client  # singleton (FD-leak fix 2026-11-30)
+    gclient = _genai_client(api_key, int(os.getenv("LLM_TIMEOUT_S", "45")) * 1000)
     resp = gclient.models.generate_content(
         model=model, contents=user,
         config=_gtypes.GenerateContentConfig(system_instruction=system or None))

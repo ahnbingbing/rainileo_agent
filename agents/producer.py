@@ -25,6 +25,7 @@ import os
 import re
 import sqlite3
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -57,13 +58,40 @@ APPROVE_SIGNALS = {"ㅇㅇ", "ㅇ", "ok", "ㄱㄱ", "좋아", "굿", "ㅎㅎ", "
 # ──────────────────────────────────────────────────────────────────────
 # DB
 # ──────────────────────────────────────────────────────────────────────
+_DB_LOCAL = threading.local()
+
+
 def _db() -> sqlite3.Connection:
+    # PD 2026-11-30 (FD-leak root of the self-heal spiral): `_db()` is called ~34× per
+    # propose as throwaway inline args (`fetch_macro_context(_db())`, `_tiny_clip_ids(_db())`,
+    # …), almost none closed — relying on GC. In the LONG-RUNNING VM bot across a self-heal
+    # grind (thousands of proposes), those connections pile up faster than GC reclaims them →
+    # [Errno 24] Too many open files → even open('realfootage_concept.md') fails → propose
+    # fails → MORE self-heal → the spiral the diagnosis flagged. Reuse ONE connection per
+    # THREAD (each launch slot already runs in its own thread; sqlite isn't cross-thread), so
+    # FD use is bounded to 1/thread instead of ~34/propose-accumulating. A liveness probe
+    # self-heals if a caller closed it (the 2 explicit .close() sites). PRODUCER_DB_REUSE=0 reverts.
+    _reuse = os.getenv("PRODUCER_DB_REUSE", "1") != "0"
+    if _reuse:
+        con = getattr(_DB_LOCAL, "con", None)
+        if con is not None:
+            try:
+                con.execute("SELECT 1")   # alive? (a .close() site may have closed it)
+                return con
+            except Exception:
+                try:
+                    con.close()
+                except Exception:
+                    pass
+                _DB_LOCAL.con = None
     con = sqlite3.connect(DB_PATH, timeout=30)
     con.row_factory = sqlite3.Row
     # PD 2026-06-12: WAL + busy_timeout so concurrent readers/writers (sync, VLM
     # tagging, launch, status queries) don't fail instantly with "database is locked".
     con.execute("PRAGMA journal_mode = WAL")
     con.execute("PRAGMA busy_timeout = 30000")
+    if _reuse:
+        _DB_LOCAL.con = con
     return con
 
 
@@ -3648,7 +3676,8 @@ def _autolabel_era_mix(concept: dict, db_path) -> bool:
                     except ValueError:
                         pass
         finally:
-            con.close()
+            if os.getenv("PRODUCER_DB_REUSE", "1") == "0":
+                con.close()   # thread-local shared conn: keep open across propose (reuse mode)
     except Exception:
         return False
     if len(dated) < 2:
@@ -4737,7 +4766,8 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
             _contras: list = []
             for c in concepts:
                 _contras += _rf_location_contradictions(c, _con_chk)
-            _con_chk.close()
+            if os.getenv("PRODUCER_DB_REUSE", "1") == "0":
+                _con_chk.close()   # thread-local shared conn: don't close mid-propose (reuse mode)
         except Exception as e:
             log.warning("RF location-contradiction check failed: %s", e)
             _contras = []

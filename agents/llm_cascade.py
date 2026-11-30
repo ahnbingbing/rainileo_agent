@@ -13,6 +13,59 @@ from typing import Optional
 log = logging.getLogger("agents.llm_cascade")
 
 
+# ── Singleton LLM clients (PD 2026-11-30 FD-leak root) ───────────────────────
+# WHY self-heal was grinding: every LLM/VLM call built a NEW provider client (new httpx
+# connection pool → sockets) and never closed it. Across a self-heal grind — thousands of
+# cascade + grounding calls in one process — file descriptors climbed until [Errno 24]
+# Too many open files, at which point even open('realfootage_concept.md') failed → propose
+# failed → self-heal re-ran the leaky process → compounded. Reuse ONE client per provider
+# (the SDK-recommended pattern): the connection pool is shared & bounded, per-call timeout
+# is passed via .with_options() which shares the same transport (no new FD). Kill:
+# LLM_CLIENT_REUSE=0 reverts to per-call construction.
+_OAI_CLIENT = None
+_ANTHROPIC_CLIENT = None
+_GENAI_CLIENTS: dict = {}
+
+
+def _reuse_clients() -> bool:
+    return os.getenv("LLM_CLIENT_REUSE", "1") != "0"
+
+
+def _openai_client():
+    global _OAI_CLIENT
+    from openai import OpenAI
+    if not _reuse_clients():
+        return OpenAI(max_retries=0)
+    if _OAI_CLIENT is None:
+        _OAI_CLIENT = OpenAI(max_retries=0)
+    return _OAI_CLIENT
+
+
+def _anthropic_client():
+    global _ANTHROPIC_CLIENT
+    import anthropic
+    if not _reuse_clients():
+        return anthropic.Anthropic()
+    if _ANTHROPIC_CLIENT is None:
+        _ANTHROPIC_CLIENT = anthropic.Anthropic()
+    return _ANTHROPIC_CLIENT
+
+
+def _genai_client(api_key: str, timeout_ms: int):
+    from google import genai as _genai
+    from google.genai import types as _gtypes
+    if not _reuse_clients():
+        return _genai.Client(api_key=api_key,
+                             http_options=_gtypes.HttpOptions(timeout=timeout_ms))
+    key = (api_key, timeout_ms)
+    c = _GENAI_CLIENTS.get(key)
+    if c is None:
+        c = _genai.Client(api_key=api_key,
+                          http_options=_gtypes.HttpOptions(timeout=timeout_ms))
+        _GENAI_CLIENTS[key] = c
+    return c
+
+
 def call_text_cascade(system: str, user: str, *,
                       max_tokens: int = 8000,
                       anthropic_model: str | None = None) -> str:
@@ -32,8 +85,7 @@ def call_text_cascade(system: str, user: str, *,
         log.info("LLM cascade: skip OpenAI (circuit open) → Gemini")
     else:
         try:
-            from openai import OpenAI
-            client = OpenAI(timeout=_llm_timeout, max_retries=0)
+            client = _openai_client().with_options(timeout=_llm_timeout, max_retries=0)
             resp = client.chat.completions.create(
                 model=_models.OPENAI_TEXT,
                 messages=([
@@ -61,13 +113,11 @@ def call_text_cascade(system: str, user: str, *,
         # The legacy google.generativeai SDK ignored the timeout on DNS failures and
         # hung 600s per call (intermittent googleapis DNS flakiness) — that single
         # bug made each proposal take 10+ min and stalled the whole launch batch.
-        from google import genai as _genai
         from google.genai import types as _gtypes
         api_key = os.environ.get("GOOGLE_API_KEY")
         if not api_key:
             raise RuntimeError("GOOGLE_API_KEY missing")
-        gclient = _genai.Client(api_key=api_key, http_options=_gtypes.HttpOptions(
-            timeout=int(os.getenv("LLM_TIMEOUT_S", "90")) * 1000))
+        gclient = _genai_client(api_key, int(os.getenv("LLM_TIMEOUT_S", "90")) * 1000)
         model_name = _models.GEMINI_TEXT
         resp = gclient.models.generate_content(
             model=model_name,
@@ -93,8 +143,7 @@ def call_text_cascade(system: str, user: str, *,
     # 3. Anthropic last resort. Stream, not create(): with max_tokens up to 16k the
     # non-streaming SDK raises "Streaming is required …" and this last-resort hop would
     # itself fail, collapsing the cascade. Streaming returns the same final Message.
-    import anthropic
-    client = anthropic.Anthropic()
+    client = _anthropic_client()
     _akw = dict(model=(anthropic_model or _models.ANTHROPIC_TEXT),
                 max_tokens=max_tokens,
                 messages=[{"role": "user", "content": user}])
@@ -209,8 +258,7 @@ def call_text_cached(system: str, user: str, *, max_tokens: int = 12000,
     from agents import circuit
     model = model or os.getenv("RF_CACHE_MODEL", "claude-sonnet-4-6")
     if not circuit.is_down("anthropic"):
-        import anthropic
-        client = anthropic.Anthropic()
+        client = _anthropic_client()
         _mt = max_tokens
         _cap = int(os.getenv("CACHED_MAX_TOKENS_CAP", "24000"))
         while True:
