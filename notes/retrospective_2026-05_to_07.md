@@ -338,6 +338,7 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
 | twist 포맷 25s | 6/2 | 6/14 | short에 미스터리 불가 → 이후 캡 자체도 supersede |
 | **edit_grammar 기본 ON (a8f2bcd)** | 9/11 | 9/11 되돌림→복원 | 런어웨이 트리아지 때 grammar를 의심해 revert(4f7f670)했으나 진짜 근본은 RF 쿨다운(C_cooldownrelax) → grammar 검증 후 기본 ON 복원(dac41bc). 킬스위치 EDIT_GRAMMAR_MODE=0 유지 |
 | **공개 편 재렌더 = producer 재실행 (9/13)** | 9/13 | 즉시 폐기 | 재실행이 비결정 재캐스트→다른 에피(원본 클립이 쿨다운 배제). 대신 원본 캐스트 강제-재렌더 (C_grammarquality) |
+| **RF 무제한 reroll ("RF는 공짜", C18)** | 7/23 | 11/30 상한 | "렌더 공짜"≠"제안 공짜" — rewrite(6)×self-heal라운드(6)=막힌 슬롯 propose 스택 ~36× 재실행, 빈 슬롯인데 Anthropic/OpenAI ~$490/일. reroll 캡+고갈 조기중단+그라운딩 캐시 (C_rfproposecost, befc6d5). 킬스위치 RF_SELFHEAL_REROLLS/ROUNDS |
 | **v2 프로덕션 모델 (6슬롯·소스3×문법3=9RF)** | 9/30 | 10/12 | 라이브 직후 RF 48h 중앙값 **994→50→8**·리텐 71%→21% 붕괴. 볼륨희석(4→6)+같은footage 3연발(중복편 사망)+문법<순수RF(std445>story**57**). PD 전면 롤백=`LAUNCH_MODEL=`(빈값→4슬롯 craft)+`EDIT_GRAMMAR_MODE=0`. 품질픽스는 유지 (C_v2rollback) |
 
 ### 4.2 AV 렌더 / Seedance
@@ -1254,6 +1255,26 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   (실패 컨셉은 exclude set이라 안 반복). AV는 EXPENSIVE terminal 캡 유지. **교훈: 자동복구의 '몇 번 재시도하나'는
   비용 구조로 갈린다 — 공짜 레인(RF)은 통과작이 나올 때까지 끈질기게, 유료 레인(AV)은 일찍 끊어라. 하나의 상수로
   두 레인을 묶으면 한쪽이 손해다(availability≠usage처럼, cost≠uniform).**
+  **★정정(C_rfproposecost가 뒤집음): "RF는 공짜"는 반만 맞았다 — 아래를 보라. 이 엔트리의 "절대 cost-terminal
+  아님 + 6라운드"가 그 자체로 비용 폭주가 됐다(Seedance $에서 Anthropic/OpenAI $로 자리만 옮김).**
+- **C_rfproposecost. "RF는 공짜"는 렌더만 공짜지 제안 스택은 아니다 — self-heal이 LLM 비용을 ~36×로 곱했다(11/30, C18 정정)** —
+  PD "RF 파이프라인이 앤트로픽/오픈API 겁나 쓰고 하루 한 편도 못 만드는데 3일에 ~$490씩 탄다." 근본=**두 리트라이
+  루프가 둘 다 "real_footage renders are FREE" 전제 위에 서서 서로 곱해짐.** ①`producer.propose_concepts`의
+  reviewer-rewrite 루프(`REVIEWER_MAX_REWRITES`, 최대 6패스) × ②`launch_selfheal`의 RF 라운드
+  (`RF_SELFHEAL_ROUNDS=6` + "RF는 어떤 실패든 매 라운드 reroll, 절대 terminal 아님"=바로 C18) = **막힌 RF 슬롯 하나가
+  propose 스택을 최대 ~36× 재실행**, 매번 같은 클립을 **처음부터 재그라운딩**(VLM)하고도 결국 **빈 슬롯**(ledger 증거:
+  `_propose_realfootage_singlepass` ×35-38/일, 전부 `card_id=None`). ffmpeg 렌더는 공짜지만 propose 스택
+  (Opus Writer/Director 3-pass + gpt-4o-mini 그라운딩 × 컷 × 프레임)은 재실행마다 실비. 게다가 그라운딩은
+  `api_ledger`에 **미계측**이라 리포트가 "몇 chokepoint"만 보여 진짜 범인이 안 보였다. Fix(befc6d5, 전부 킬스위치):
+  ①rewrite 루프가 **새 footage를 안 쓰는 패스면 중단**(풀 고갈 시 "최근과 차별화"는 충족 불가 — 같은 클립 재선택이라
+  더 돌려야 무의미)·기본 5→3 ②RF도 terminal 가능: 슬롯당 **reroll 캡**(`RF_SELFHEAL_REROLLS=2`)+같은 실패 카테고리
+  반복 시 terminal(어차피 같은 빈 슬롯)·라운드 6→3 ③그라운딩 **프로세스-캐시**(한 런에서 클립당 1회)+`log_call` 계측
+  (비용 가시화). 최악 36→2-4 제안·그라운딩 ~36×→~1×. **★교훈=비용은 레인이 아니라 콜 스택으로 갈린다 — "렌더가
+  공짜"가 "자동복구가 공짜"를 뜻하지 않는다. 자동복구를 "통과작 나올 때까지 끈질기게"로 풀 땐 그 끈질김이 재실행하는
+  *전체 스택*(LLM+VLM)의 비용으로 예산을 재라, 최종 아티팩트(ffmpeg)의 비용이 아니라. 그리고 불만족 슬롯은 36번
+  갈아도 같은 빈 슬롯이니, 조기중단은 품질을 안 잃고 비용만 끊는다(empty-slot 근본은 자동복구가 '실제로 복구' 못한
+  것[C15]인데, 복구 불가를 빨리 인정하는 게 복구의 일부다).** cf [[empty_slot_fresh_exhaustion_neverused]]·
+  **메타: 미계측 비용은 안 보이는 비용 — chokepoint만 재는 ledger는 재실행 × 미계측 스테이지를 통째 놓친다.**
 - **C19. 선택은 게이트가 무엇을 버릴지 알아야 한다 — 원시 길이로 고르면 렌더가 gutting한다(7/30, C16 연장)** —
   7/30 18:00·21:00 RF가 self-heal 6라운드 다 쓰고 빈 슬롯. self-heal LLM 진단은 또 환각(없는 파일
   `real_footage_storyteller.py`/`vlm_tagger.py` 지목 — C16 가드가 low_confidence로 잡음). 배치 로그 원문이
