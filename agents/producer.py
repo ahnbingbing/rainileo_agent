@@ -3091,6 +3091,62 @@ def _rf_body_budget() -> float:
     return float(os.getenv("RF_BODY_MAX_SEC", "50"))
 
 
+def _autocompose_rf_split(concept: dict, progress_cb=None) -> int:
+    """PD 2026-11-30 ("발동 조건이 왔으면 해봐야지"): when a two-pet CONTRAST concept has no split,
+    DETERMINISTICALLY merge its distinct clips into ONE N-pane split cut — actually DO the split,
+    don't nudge the Writer (who defaults to cross-cutting → 0 splits) and don't re-propose (that
+    was the churn root). Pane count scales with the available distinct clips: 2=상하 motion-wipe,
+    3=트립틱, 4=쿼드 (PD "4컷도 있고 더 다양해야"). Kept an ACCENT: the episode must retain ≥1 other
+    cut for length, so a split needs ≥3 cuts. Returns the pane count composed (0 = none).
+    RF_SPLIT_AUTOCOMPOSE=0 reverts to leaving it cross-cut."""
+    if os.getenv("RF_SPLIT_AUTOCOMPOSE", "1") == "0":
+        return 0
+    cuts = concept.get("cuts") or []
+    # distinct clips in cut order (the Writer usually alternates leo/ryani → natural contrast order)
+    seen: set = set()
+    distinct = []
+    for c in cuts:
+        aid = c.get("asset_id")
+        if aid and aid not in seen and not (c.get("edit_effect") or "").startswith("split"):
+            seen.add(aid)
+            distinct.append(c)
+    # Need ≥3 distinct clips: merge up to (len-1) into the split and LEAVE ≥1 distinct as a normal
+    # cut for episode length (a lone ~5s split is too short for an 18s RF episode). A pure 2-clip
+    # leo+ryani concept has no footage to spare → cross-cut is better for length; skip (가능하면).
+    if len(distinct) < 3:
+        return 0
+    _maxp = int(os.getenv("RF_SPLIT_MAX_PANES", "4"))
+    panes = min(_maxp, len(distinct) - 1)   # leave ≥1 distinct clip as a standalone cut
+    if panes < 2:
+        return 0
+    picks = distinct[:panes]
+    primary, extras = picks[0], picks[1:]
+    primary["edit_effect"] = {2: "split_vertical", 3: "split_triptych",
+                              4: "split_quad"}[panes]
+    primary["secondary_asset_id"] = extras[0].get("asset_id")
+    if len(extras) > 1:
+        primary["split_asset_ids"] = [e.get("asset_id") for e in extras[1:]]
+    # The split now REPLACES the merged standalone cuts, so give it enough screen time to read
+    # all panels and to keep the episode's length (a 5s panel-packed split is too brief). Absorb
+    # the merged cuts' duration, floored at the primary's own, capped so it never goes static-long.
+    try:
+        _merged_dur = sum(float(e.get("duration_seconds") or 0) for e in extras)
+        _cur = float(primary.get("duration_seconds") or 0)
+        _cap = float(os.getenv("RF_SPLIT_MAX_DUR", "8"))
+        primary["duration_seconds"] = round(min(_cap, max(_cur, _cur + _merged_dur * 0.6)), 2)
+    except Exception:
+        pass
+    # drop the merged extras' standalone cuts (now panels inside the split); primary stays in place
+    _merged = {e.get("asset_id") for e in extras}
+    concept["cuts"] = [c for c in cuts
+                       if c is primary or c.get("asset_id") not in _merged]
+    if progress_cb:
+        progress_cb(f":heavy_division_sign: split 자동구성 — 두 펫 대비를 {panes}컷 "
+                    f"{'상하' if panes == 2 else '트립틱' if panes == 3 else '쿼드'} split으로 "
+                    "동시에 (재제안 없이 바로)")
+    return panes
+
+
 def _rf_structure_issues(c: dict) -> list[str]:
     """Structural defects the render would otherwise 'fix' destructively: a clip reused in
     NON-adjacent cuts (the collapse would drag the later cut's captions — often the closer —
@@ -3547,31 +3603,37 @@ def _apply_rf_split_compose(concept: dict, progress_cb: ProgressCb = None) -> No
     cuts = concept.get("cuts") or []
     if not isinstance(cuts, list) or not cuts:
         return
-    _SPLIT = ("split_horizontal", "split_vertical")
+    # N-pane (PD 2026-11-30): triptych/quad are splits too. startswith is the robust test.
+    def _is_split_eff(c):
+        return (c.get("edit_effect") or "").startswith("split_")
     if os.getenv("RF_SPLIT_COMPOSE", "1") == "0":
         for c in cuts:
-            if isinstance(c, dict) and (c.get("edit_effect") or "") in _SPLIT:
+            if isinstance(c, dict) and _is_split_eff(c):
                 c["edit_effect"] = "static"
                 c.pop("secondary_asset_id", None)
+                c.pop("split_asset_ids", None)
         return
     standalone = {c.get("asset_id") for c in cuts
                   if isinstance(c, dict) and c.get("asset_id")}
     consumed: set = set()
     for c in cuts:
-        if not isinstance(c, dict) or (c.get("edit_effect") or "") not in _SPLIT:
+        if not isinstance(c, dict) or not _is_split_eff(c):
             continue
         sec = c.get("secondary_asset_id")
         if not sec or sec == c.get("asset_id"):
             c["edit_effect"] = "static"          # no valid pair → not a real split
             c.pop("secondary_asset_id", None)
+            c.pop("split_asset_ids", None)
             continue
-        if sec in standalone:
-            consumed.add(sec)                    # the pair clip also stands alone → absorb it
+        # absorb every panel clip (secondary + the 3/4-pane extras) that also stands alone
+        for _pa in [sec] + list(c.get("split_asset_ids") or []):
+            if _pa and _pa != c.get("asset_id") and _pa in standalone:
+                consumed.add(_pa)
     if consumed:
         concept["cuts"] = [c for c in cuts
                            if not (isinstance(c, dict)
                                    and c.get("asset_id") in consumed
-                                   and (c.get("edit_effect") or "") not in _SPLIT)]
+                                   and not _is_split_eff(c))]
         if progress_cb:
             progress_cb(f":scissors: split 페어링 — 중복 standalone {len(consumed)}컷 흡수")
 
@@ -4505,24 +4567,21 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
             _contrast = any(k in _txt for k in
                             ("대비", "각자", "동시", "vs", "반면", "는데", "따로", "반대", "한쪽", "달라", "둘 다"))
             if _both and _contrast and not _has_split and len(_cuts0) >= 2:
-                # PD 2026-11-30: split is a PREFERENCE, not a requirement — the SAME principle
-                # PD set for both-pet (priority-not-requirement, line ~4517). Enforcing it by
-                # RE-PROPOSE was the dominant root of the recent RF churn: the Writer defaults to
-                # cross-cutting ("허용≠행동" — this very comment admits "0 splits"), so a two-pet
-                # concept re-proposed on EVERY pass and NEVER converged → reviewer-rewrite ×
-                # self-heal grind → FD exhaustion → the $490/day runaway (17 of 32 structure-gate
-                # rejections in the 11-29 blowup log were THIS nudge). The split bias lives
-                # UPSTREAM (the Director composes splits from prominent clips); here we only
-                # SURFACE the preference, we do NOT grind. A cross-cut two-pet concept ships fine.
-                # RF_SPLIT_ENFORCE=1 restores the hard re-propose.
+                # PD 2026-11-30: when the two-pet contrast condition FIRES, actually DO the split
+                # ("발동 조건이 왔으면 해봐야지") — but NEVER by re-propose. Re-proposing was the
+                # dominant RF-churn root (17 of 32 structure-gate rejections in the 11-29 blowup
+                # were this nudge; the Writer defaults to cross-cutting so it never converged →
+                # grind → cost runaway). Instead COMPOSE the split deterministically here: merge
+                # the distinct clips into one N-pane cut (2 상하 / 3 트립틱 / 4 쿼드, "4컷도 더
+                # 다양해야"). No Writer dependency, no grind. Kept an accent (needs ≥3 cuts so a
+                # normal cut remains for length). RF_SPLIT_ENFORCE=1 restores the old re-propose.
                 if os.getenv("RF_SPLIT_ENFORCE", "0") == "1":
                     _issues = list(_issues) + [
                         "[split] 두 펫 대비가 훅인데 split을 안 썼다 — 레오/랴니 대비 beat를 번갈아 자르지 말고 "
                         "한 컷을 edit_effect=split_vertical + secondary_asset_id로 두 클립을 동시에 보여줘라 "
                         "(대비는 '동시에 보일 때' 터진다; 비슷한 샷 크기끼리 짝지어라)."]
-                elif progress_cb:
-                    progress_cb(":information_source: split 선호(두 펫 대비) — bias only, 재제안 안 함 "
-                                "(cross-cut도 OK; split 구성은 Director 몫)")
+                else:
+                    _autocompose_rf_split(concepts[0], progress_cb)
         # PD 2026-11-19 (B #2): the directive asked for BOTH pets but the concept came out
         # single-pet — the exact drift the pool floor (#1) targets, caught here post-write as
         # the backstop. The split-nudge above only fires when the concept is ALREADY both-pet;

@@ -958,7 +958,7 @@ def apply_rf_visual_grammar(concept: dict, brief: dict) -> dict:
                                         "ko": sc_ko, "en": sc_en}]
         if secondary_aids:
             def _is_split(c):
-                return (c.get("edit_effect") or "").lower() in ("split_vertical", "split_horizontal")
+                return (c.get("edit_effect") or "").lower().startswith("split_")
             kept = [c for c in cuts
                     if c.get("asset_id") not in secondary_aids or _is_split(c)]
             # Never let a split merge an episode below the 2-cut floor (RF_MIN_CUTS) — a split is
@@ -2242,9 +2242,9 @@ def _enforce_editing_concept_signature(c: dict) -> list[dict]:
                  f"photo_i2v: {len(non_photo)} cuts not using source_hint=photo_i2v")
     elif ec == "split_screen":
         split = [ct for ct in cuts
-                 if (ct.get("edit_effect") or "").lower() in ("split_horizontal", "split_vertical")]
+                 if (ct.get("edit_effect") or "").lower().startswith("split_")]
         if not split:
-            _add("concept", "split_screen: no cut uses split_horizontal/vertical")
+            _add("concept", "split_screen: no cut uses split_horizontal/vertical/triptych/quad")
         missing_sec = [ct.get("tag", "?") for ct in split if not ct.get("secondary_asset_id")]
         if missing_sec:
             _add(missing_sec[0],

@@ -1540,27 +1540,43 @@ def generate_manifests(card: dict, assets: list[dict], style: str,
                 # that predates it (원두 café-cat clip captioned "레오"). See canon.WONDU.
                 "asset_id": a.get("asset_id") or "",
             }
-            # PD 2026-06-03: split_screen modes need a SECOND asset for the
-            # other half of the split. Writer sets cc.secondary_asset_id.
+            # PD 2026-06-03 / N-pane 2026-11-30: split modes juxtapose 2–4 clips in one
+            # frame. The EXTRA panels (beyond the primary `asset_id`) come from
+            # `secondary_asset_id` (1 extra, back-compat) OR `split_asset_ids` (list, up to
+            # 3 extra → quad). edit_effect picks the layout: split_vertical/horizontal (2),
+            # split_triptych (3), split_quad (4). We resolve every extra asset → file_path and
+            # store them as an ORDERED list the N-pane prerender consumes.
             edit_effect = (cc.get("edit_effect") or "").strip().lower()
-            sec_aid = cc.get("secondary_asset_id")
-            if edit_effect in ("split_horizontal", "split_vertical") and sec_aid:
+            _extra_aids = [x for x in ([cc.get("secondary_asset_id")]
+                                       + list(cc.get("split_asset_ids") or [])) if x]
+            # de-dupe preserving order, drop the primary if it slipped in
+            _seen_ex: set = {src_entry.get("asset_id")}
+            _extra_aids = [x for x in _extra_aids if not (x in _seen_ex or _seen_ex.add(x))]
+            _is_split = edit_effect in ("split_horizontal", "split_vertical",
+                                        "split_triptych", "split_quad")
+            if _is_split and _extra_aids:
                 sec_con = _db()
-                sec_row = sec_con.execute(
-                    "SELECT file_path, duration_sec FROM assets WHERE asset_id = ?",
-                    (sec_aid,),
-                ).fetchone()
-                if sec_row:
-                    sec_fp = sec_row["file_path"]
-                    if sec_fp and not Path(sec_fp).is_absolute():
-                        sec_fp = str(ROOT / sec_fp)
-                    src_entry["secondary_source"] = sec_fp
+                _panels = []
+                for _ea in _extra_aids[:3]:  # max 3 extra → 4 panels total (quad)
+                    _r = sec_con.execute(
+                        "SELECT file_path FROM assets WHERE asset_id = ?", (_ea,)).fetchone()
+                    if not _r or not _r["file_path"]:
+                        log.warning("split: extra asset %s not found — skipped", _ea)
+                        continue
+                    _fp = _r["file_path"]
+                    if not Path(_fp).is_absolute():
+                        _fp = str(ROOT / _fp)
+                    _panels.append({"source": _fp, "trim_start": 0.0})
+                if _panels:
+                    # back-compat: keep secondary_source for the 2-pane motion-wipe path
+                    src_entry["secondary_source"] = _panels[0]["source"]
                     src_entry["secondary_trim_start"] = 0.0
+                    src_entry["split_panels"] = _panels          # ordered extras (1–3)
                     src_entry["edit_effect"] = edit_effect
                     src_entry["__needs_split_prerender__"] = True
                 else:
-                    log.warning("split_screen: secondary_asset_id %s not "
-                                "found, falling back to static", sec_aid)
+                    log.warning("split: no resolvable extra assets for %s, "
+                                "falling back to static", tag)
             sources[tag] = src_entry
     else:
         for item in cuts:
@@ -5783,11 +5799,17 @@ def _prerender_split_cuts(manifests: dict, work_dir: Path,
             continue
         primary = entry.get("source", "")
         secondary = entry.get("secondary_source", "")
-        effect = entry.get("edit_effect", "")
-        if not (primary and secondary and Path(primary).exists() and Path(secondary).exists()):
-            log.warning("split cut %s: missing primary/secondary source — falling back to primary only", tag)
-            for k in ("secondary_source", "secondary_trim_start", "edit_effect",
-                      "__needs_split_prerender__"):
+        effect = (entry.get("edit_effect", "") or "").lower()
+        # N-pane (PD 2026-11-30): the EXTRA panels beyond the primary. split_panels is the
+        # ordered list the source-builder resolved (1–3 extras); fall back to the single
+        # secondary for back-compat. Keep only existing files.
+        _extra = entry.get("split_panels") or (
+            [{"source": secondary, "trim_start": ts_b}] if secondary else [])
+        _extra = [p for p in _extra if p.get("source") and Path(p["source"]).exists()]
+        if not (primary and Path(primary).exists() and _extra):
+            log.warning("split cut %s: missing primary/extra source — falling back to primary only", tag)
+            for k in ("secondary_source", "secondary_trim_start", "split_panels",
+                      "edit_effect", "__needs_split_prerender__"):
                 entry.pop(k, None)
             continue
         split_dir.mkdir(parents=True, exist_ok=True)
@@ -5795,8 +5817,49 @@ def _prerender_split_cuts(manifests: dict, work_dir: Path,
         ts_b = float(entry.get("secondary_trim_start", 0.0))
         dur = float(entry.get("trim_dur", 5.0))
         out_mp4 = split_dir / f"{tag}.mp4"
-        motion = os.getenv("RF_SPLIT_MOTION", "1") == "1"
-        if motion:
+        # Pane count: explicit effect wins, clamped to what's actually available (primary + extras).
+        _want = 4 if effect == "split_quad" else (3 if effect == "split_triptych" else 2)
+        n_panels = max(2, min(_want, 1 + len(_extra)))
+        # Inputs: primary + the first (n_panels-1) extras. input_paths drives the ffmpeg -i list.
+        input_paths = [primary] + [p["source"] for p in _extra[:n_panels - 1]]
+        secondary = input_paths[1]  # keep the 2-pane motion-wipe path working on the first extra
+        # Multi-pane (3/4) uses a robust STATIC grid; the motion wipe stays 2-pane-only.
+        motion = (n_panels == 2) and os.getenv("RF_SPLIT_MOTION", "1") == "1"
+        if n_panels >= 3:
+            # STATIC N-pane grid (PD 2026-11-30 "4컷도 있고 더 다양해야"). Clamp dur to the
+            # shortest panel so none freezes; each panel fills its cell (increase+crop).
+            if not dry_run:
+                _durs = []
+                for _i, _ip in enumerate(input_paths):
+                    _d = _probe_duration(_ip)
+                    _ts = ts_a if _i == 0 else float(_extra[_i - 1].get("trim_start", 0.0))
+                    if _d > 0:
+                        _durs.append(_d - _ts)
+                if _durs:
+                    dur = max(float(os.getenv("RF_SPLIT_MIN_DUR", "1.5")), min(dur, *_durs))
+            _parts = []
+            if n_panels == 3:
+                # triptych: 3 rows, each 1080×640, vstacked
+                for _i in range(3):
+                    _ts = ts_a if _i == 0 else float(_extra[_i - 1].get("trim_start", 0.0))
+                    _parts.append(
+                        f"[{_i}:v]trim=start={_ts}:duration={dur},setpts=PTS-STARTPTS,"
+                        "scale=1080:640:force_original_aspect_ratio=increase,"
+                        f"crop=1080:640[p{_i}];")
+                filt = "".join(_parts) + "[p0][p1][p2]vstack=inputs=3[vout]"
+            else:
+                # quad: 2×2, each cell 540×960, xstack
+                for _i in range(4):
+                    _ts = ts_a if _i == 0 else float(_extra[_i - 1].get("trim_start", 0.0))
+                    _parts.append(
+                        f"[{_i}:v]trim=start={_ts}:duration={dur},setpts=PTS-STARTPTS,"
+                        "scale=540:960:force_original_aspect_ratio=increase,"
+                        f"crop=540:960[p{_i}];")
+                filt = ("".join(_parts)
+                        + "[p0][p1][p2][p3]xstack=inputs=4:"
+                        "layout=0_0|w0_0|0_h0|w0_h0[vout]")
+            _label = f"split-{'triptych' if n_panels == 3 else 'quad'}"
+        elif motion:
             # The iOS-Memories motion wipe (top/bottom, top←left, bottom←right, blurred
             # no-black base, both live). Each panel zooms to the pet's FACE (detected per clip) so
             # the face stays framed. Sample a representative frame ~40% into the window (the pet is
@@ -5869,10 +5932,10 @@ def _prerender_split_cuts(manifests: dict, work_dir: Path,
                 "[a][b]vstack=inputs=2[vout]"
             )
             _label = effect
-        cmd = [
-            "ffmpeg", "-y", "-nostats", "-loglevel", "error",
-            "-i", str(primary),
-            "-i", str(secondary),
+        cmd = ["ffmpeg", "-y", "-nostats", "-loglevel", "error"]
+        for _ip in input_paths:            # N inputs (2 for wipe/static, 3 triptych, 4 quad)
+            cmd += ["-i", str(_ip)]
+        cmd += [
             "-filter_complex", filt,
             "-map", "[vout]",
             "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
@@ -5880,15 +5943,15 @@ def _prerender_split_cuts(manifests: dict, work_dir: Path,
             "-an",
             str(out_mp4),
         ]
-        _run(cmd, f":left_right_arrow: {_label} {tag} ({effect})",
+        _run(cmd, f":left_right_arrow: {_label} {tag} ({effect}, {n_panels}pane)",
              progress_cb, dry_run)
         # Replace cut's source with the pre-rendered split mp4. trim is
         # already applied in the filter so trim_start=0, trim_dur=dur.
         entry["source"] = str(out_mp4)
         entry["trim_start"] = 0.0
         entry["trim_dur"] = dur
-        for k in ("secondary_source", "secondary_trim_start", "edit_effect",
-                  "__needs_split_prerender__"):
+        for k in ("secondary_source", "secondary_trim_start", "split_panels",
+                  "edit_effect", "__needs_split_prerender__"):
             entry.pop(k, None)
         n_rendered += 1
     if n_rendered:
