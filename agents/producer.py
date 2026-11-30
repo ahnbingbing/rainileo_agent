@@ -1355,8 +1355,13 @@ def propose_concepts(target: dt.date, context: dict, style_filter: str | None = 
                 progress_cb(f":warning: Writer+Director 실패 ({str(e)[:80]}) — legacy fallback")
             return _propose_concepts_legacy(target, context, style_filter)
 
-    max_rw = int(os.getenv("REVIEWER_MAX_REWRITES", "5"))
+    # PD 2026-11-30 (비용 폭주): this reviewer-rewrite loop re-ran the FULL propose stack
+    # (Opus Writer/Director + VLM grounding) once per pass, and the self-heal loop wraps it
+    # (REVIEWER_MAX_REWRITES × RF_SELFHEAL_ROUNDS = up to 36× for ONE stubborn RF slot that
+    # ships empty anyway). Default trimmed 5→3; the real saver is the exhaustion stop below.
+    max_rw = int(os.getenv("REVIEWER_MAX_REWRITES", "3"))
     concepts: list = []
+    _seen_assets: set = set()      # all clips any pass has cast (RF exhaustion detector)
     for _attempt in range(max_rw + 1):
         concepts = _one_pass()
         # PD 2026-06-16: enforce the single-wink rule on BOTH generation paths.
@@ -1387,6 +1392,23 @@ def propose_concepts(target: dt.date, context: dict, style_filter: str | None = 
         verdict = _rv.run_reviewer(concepts, _macro, style_filter or "both", progress_cb)
         if verdict.get("pass") or _attempt >= max_rw:
             break
+        # PD 2026-11-30 (footage-고갈 조기중단): the reviewer's rejection is almost always
+        # "최근 업로드와 차별화하라" — unsatisfiable when the fresh-footage pool is EXHAUSTED,
+        # because a rewrite can only re-pick from the SAME tiny pool → same clips → same
+        # "too similar" verdict, burning every remaining pass for nothing (card ships empty).
+        # So if a pass introduces NO new footage vs. everything already seen, the pool can't
+        # differentiate — stop now instead of grinding. RF-only (AV reuses asset_ids as
+        # generation refs, so "no new asset" there isn't exhaustion). RF_REWRITE_EXHAUSTION_STOP=0 reverts.
+        if (style_filter == "real_footage"
+                and os.getenv("RF_REWRITE_EXHAUSTION_STOP", "1") != "0"):
+            _now = {a for _c in (concepts or []) for _cut in (_c.get("cuts") or [])
+                    for _k in ("asset_id", "secondary_asset_id") if (a := _cut.get(_k))}
+            if _now and _now <= _seen_assets:  # nothing new introduced → exhausted
+                if progress_cb:
+                    progress_cb(":stop_sign: Reviewer 재작성 중단 — 신선 footage 고갈"
+                                "(같은 클립 재선택, 더 돌려도 '너무 비슷' 반복). 빈 슬롯은 다음 배치.")
+                break
+            _seen_assets |= _now
         context["reviewer_feedback"] = (
             "[Reviewer 거시 피드백 — 최근 업로드와 차별화하라] "
             + (verdict.get("rewrite_directive") or ""))

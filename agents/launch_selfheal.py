@@ -292,6 +292,7 @@ def run_with_selfheal(target: dt.date, *, max_rounds: int = 3,
     # brainstorms; the failed concept is now in the exclude set, so the gag-dedup won't repeat it)
     # before giving up. One extra ~$50 AV render buys the 4th slot — PD's call. Kill: SELFHEAL_REROLL=0.
     rerolled: set = set()
+    rf_reroll_count: dict = {}   # (lane,slot) → RF fresh-concept rerolls spent (cost cap)
     reroll_on = os.getenv("SELFHEAL_REROLL", "1") != "0"
     # PD 2026-07-23: real_footage renders are FREE (ffmpeg + Gemini, no Seedance $), so an RF
     # slot that fails Giri should keep rerolling FRESH concepts until one lands — the 3-round
@@ -299,7 +300,12 @@ def run_with_selfheal(target: dt.date, *, max_rounds: int = 3,
     # exhausted 3 rounds of 4-6/10 rejects). Give RF a higher round budget; the AV lane still
     # terminals out early on cost (EXPENSIVE below), so the extra rounds only exercise RF.
     # RF_SELFHEAL_ROUNDS=3 reverts to the old shared cap.
-    _rounds = max(max_rounds, int(os.getenv("RF_SELFHEAL_ROUNDS", "6"))) \
+    # PD 2026-11-30 (비용 폭주): "RF renders are FREE" was HALF-true — the ffmpeg render is
+    # free, but every RF reroll re-runs the Opus Writer/Director + VLM-grounding PROPOSE stack,
+    # which is NOT free. A 6-round RF budget × the inner reviewer-rewrite loop re-proposed a
+    # stubborn (pool-exhausted) slot ~36× and still shipped it EMPTY. Trim 6→3; the per-slot
+    # RF reroll CAP below is the structural stop. RF_SELFHEAL_ROUNDS raises it back if needed.
+    _rounds = max(max_rounds, int(os.getenv("RF_SELFHEAL_ROUNDS", "3"))) \
         if any(l == "real_footage" for l, _ in want) else max_rounds
 
     import time as _t
@@ -367,10 +373,17 @@ def run_with_selfheal(target: dt.date, *, max_rounds: int = 3,
                 # This closes the loop the pre-render footage gate can't (it estimates from raw
                 # footage; caption-span / distinct-clip collapse can still shorten the render).
                 # RF_ORPHAN_REROLL=0 reverts.
+                _orphan_n = rf_reroll_count.get((lane, slot), 0)
+                _orphan_cap = int(os.getenv("RF_SELFHEAL_REROLLS", "2"))
                 if (lane == "real_footage" and reroll_on and rnd < _rounds
+                        and _orphan_n < _orphan_cap
                         and os.getenv("RF_ORPHAN_REROLL", "1") == "1"):
+                    # PD 2026-11-30: cap orphan rerolls too — each re-runs the (non-free) propose
+                    # stack. An rf-too-short orphan that re-orphans keeps costing proposals.
+                    rf_reroll_count[(lane, slot)] = _orphan_n + 1
                     cap(f":arrows_counterclockwise: [self-heal] {slot} {lane} 렌더OK·예약실패"
-                        f"(고아: rf-too-short 등) — RF는 무료라 신선 컨셉으로 재롤 (R{rnd}→{rnd+1})")
+                        f"(고아: rf-too-short 등) — 신선 컨셉으로 재롤 "
+                        f"({_orphan_n + 1}/{_orphan_cap}, R{rnd}→{rnd + 1})")
                     # do NOT mark done/terminal → next round re-proposes a fresh concept
                 else:
                     done[(lane, slot)] = res[0]
@@ -394,19 +407,36 @@ def run_with_selfheal(target: dt.date, *, max_rounds: int = 3,
                 # remaining round, never cost-terminal. Only the AV lane keeps the EXPENSIVE
                 # (Seedance-spent) terminal cap.
                 _rf_free = (lane == "real_footage")
+                # PD 2026-11-30: RF reroll is NOT free (re-runs the Opus+VLM propose stack). Cap it
+                # per slot, and stop early when the SAME failure category repeats — that means the
+                # pool is exhausted (unsatisfiable), so another reroll re-picks the same clips and
+                # fails the same way. The slot ships EMPTY either way; this just stops paying ~36
+                # proposals to arrive at the same empty. RF_SELFHEAL_REROLLS raises the cap.
+                _rf_cap = int(os.getenv("RF_SELFHEAL_REROLLS", "2"))
+                _rf_n = rf_reroll_count.get((lane, slot), 0)
+                _same_cat_again = (fail_info.get((lane, slot), {}).get("cat") == cat)
+                _rf_exhausted = _rf_free and (_rf_n >= _rf_cap or (_same_cat_again and _rf_n >= 1))
                 _exp_reroll = (cat in EXPENSIVE and reroll_on
                                and (lane, slot) not in rerolled and rnd < _rounds)
-                _content_reroll = (cat == "content_gutted" and reroll_on and rnd < _rounds)
-                _rf_reroll = (_rf_free and reroll_on and rnd < _rounds)
+                _content_reroll = (cat == "content_gutted" and reroll_on and rnd < _rounds
+                                   and not _rf_free)  # RF content_gutted → capped _rf_reroll path
+                _rf_reroll = (_rf_free and reroll_on and rnd < _rounds and not _rf_exhausted)
                 _reroll_now = _exp_reroll or _content_reroll or _rf_reroll
-                is_terminal = (not _rf_free) and cat in EXPENSIVE and not _reroll_now
+                is_terminal = (not _reroll_now) and (
+                    (cat in EXPENSIVE and not _rf_free) or _rf_exhausted)
                 fail_info[(lane, slot)] = {"cat": cat, "rem": rem, "terminal": is_terminal}
                 if _reroll_now:
                     rerolled.add((lane, slot))
+                    if _rf_reroll:
+                        rf_reroll_count[(lane, slot)] = _rf_n + 1
                     _why = ("결정론 게이트 gutting" if cat == "content_gutted"
-                            else "미통과(무비용 RF)" if _rf_free else "비용 실패")
+                            else f"미통과(RF 재롤 {_rf_n + 1}/{_rf_cap})" if _rf_free else "비용 실패")
                     cap(f":game_die: [self-heal] {slot} {lane} {_why} → **완전히 새 컨셉으로 재롤** "
                         f"(같은 컨셉 재렌더 아님 — 다른 클립)")
+                elif _rf_exhausted:
+                    terminal.add((lane, slot))
+                    cap(f":coin: [self-heal] {slot} {lane} RF 재롤 소진/풀 고갈({cat} 반복) → 중단 "
+                        f"(빈 슬롯은 다음 배치 — 같은 결과에 제안비용 더 안 씀)")
                 elif cat in EXPENSIVE and not _rf_free:
                     terminal.add((lane, slot))
                     cap(f":coin: [self-heal] {slot} {lane} 비용 발생 실패 → 재렌더 중단 "

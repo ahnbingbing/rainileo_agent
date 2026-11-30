@@ -48,6 +48,31 @@ except Exception:  # pragma: no cover — models canon should always import
     _GROUNDING_MODEL = os.getenv("VLM_GROUNDING_MODEL", "gpt-4o-mini")
 
 
+# ── Process-level grounding cache (PD 2026-11-30 cost runaway) ───────────────
+# A self-heal grind re-proposes the SAME RF slot up to ~36× (REVIEWER_MAX_REWRITES ×
+# RF_SELFHEAL_ROUNDS), and every re-proposal re-grounded the SAME clips from scratch —
+# the uninstrumented bulk of the OpenAI bill. Frames are deterministic from a clip's
+# path, so grounding is a PURE function of (path, pd_notes, captured_iso, model-config):
+# memoize it for the life of the process (one batch run) so a re-grounded clip is free.
+# Bounded + kill-switchable (VLM_GROUNDING_CACHE=0). Keyed on the asset identity, NOT the
+# frame bytes, so it survives re-extraction to a different tmp path.
+_GROUNDING_CACHE: dict[str, dict | None] = {}
+
+
+def _cache_on() -> bool:
+    return os.getenv("VLM_GROUNDING_CACHE", "1") != "0"
+
+
+def _ground_cache_key(ident: str, pd_notes, captured_iso, tag: str) -> str:
+    cfg = (os.getenv("VLM_GROUNDING_MODEL_2", "gpt-4o-mini"),
+           os.getenv("VLM_GROUNDING_ENSEMBLE", "1"),
+           os.getenv("VLM_GROUNDING_IMG_DETAIL", "high"),
+           os.getenv("VLM_GROUNDING_MAX_FRAMES", "10"), _GROUNDING_MODEL)
+    import hashlib
+    raw = "|".join(str(x) for x in (tag, ident, pd_notes or "", captured_iso or "", cfg))
+    return hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()
+
+
 # ── Frame sampling across the full span ─────────────────────────────────────
 # 5 fractions across the clip. The endpoints are pulled in slightly (0.05/0.95)
 # to dodge black lead-in / trailing frames. A cafe terrace's open sky, or a pet
@@ -299,6 +324,19 @@ def ground_frames(frames: list[Path], pd_notes: str | None = None,
         else:
             log.warning("grounding VLM call failed: %s", str(e)[:200])
             return None
+    # Cost visibility (PD 2026-11-30): grounding VLM was the UNINSTRUMENTED bulk of the
+    # Anthropic/OpenAI bill — the api_ledger only taped a few chokepoints, so a self-heal
+    # grind re-grounding the same clips 30+× was INVISIBLE in the cost report. Log every
+    # billable vision hop (token-priced) so "어디서 돈이 샜나" finally sees it.
+    try:
+        from agents.api_ledger import log_call as _log_call
+        _u = getattr(r, "usage", None)
+        _tok = int(getattr(_u, "total_tokens", 0) or 0) if _u is not None else 0
+        _log_call("openai", "text", model=(model or _GROUNDING_MODEL),
+                  stage="openai_vision.ground_frames", meta={"tokens": _tok,
+                  "frames": len(frames[:max_imgs])})
+    except Exception:
+        pass
     txt = (r.choices[0].message.content or "").strip()
     txt = re.sub(r"^```(?:json)?\s*", "", txt)
     txt = re.sub(r"\s*```$", "", txt)
@@ -362,15 +400,29 @@ def _ground_ensemble(frames: list[Path], pd_notes: str | None,
 def ground_video(video_path: Path, pd_notes: str | None = None,
                  captured_iso: str | None = None, n: int | None = None) -> dict | None:
     """Convenience: extract frames from a clip on disk, then ground them (ensemble)."""
+    key = _ground_cache_key(str(video_path), pd_notes, captured_iso, "video")
+    if _cache_on() and key in _GROUNDING_CACHE:
+        c = _GROUNDING_CACHE[key]
+        return dict(c) if c is not None else None  # copy: callers mutate (grammar: motion_peak)
     frames = frames_from_video(Path(video_path), n=n)
-    return _ground_ensemble(frames, pd_notes, captured_iso)
+    out = _ground_ensemble(frames, pd_notes, captured_iso)
+    if _cache_on():
+        _GROUNDING_CACHE[key] = dict(out) if out is not None else None
+    return out
 
 
 def ground_asset(file_path: str, kind: str = "video", pd_notes: str | None = None,
                  captured_iso: str | None = None, n: int | None = None) -> dict | None:
     """Convenience for a DB asset row: resolve GCS path, extract, ground (ensemble)."""
+    key = _ground_cache_key(str(file_path), pd_notes, captured_iso, f"asset:{kind}")
+    if _cache_on() and key in _GROUNDING_CACHE:
+        c = _GROUNDING_CACHE[key]
+        return dict(c) if c is not None else None  # copy: callers mutate (grammar: motion_peak)
     frames = _resolve_asset_frames(file_path, kind=kind, n=n)
-    return _ground_ensemble(frames, pd_notes, captured_iso)
+    out = _ground_ensemble(frames, pd_notes, captured_iso)
+    if _cache_on():
+        _GROUNDING_CACHE[key] = dict(out) if out is not None else None
+    return out
 
 
 _ACTION_PROMPT = """\
