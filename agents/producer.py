@@ -3102,6 +3102,20 @@ def _autocompose_rf_split(concept: dict, progress_cb=None) -> int:
     if os.getenv("RF_SPLIT_AUTOCOMPOSE", "1") == "0":
         return 0
     cuts = concept.get("cuts") or []
+    # SELF-GATING (PD 2026-11-30): only compose when the concept READS as a two-pet contrast and
+    # has no split yet. Carried inside the function so it is safe to call at the pre-render
+    # chokepoint too (the editor/Giri re-propose rebuilds cur_concept, dropping a split composed
+    # earlier — so we re-apply on the FINAL concept that actually renders, not only at propose).
+    _whos = {(c.get("who") or "").lower() for c in cuts}
+    _both = ("leo" in _whos and "ryani" in _whos) or "both" in _whos
+    _txt = (str(concept.get("title", "")) + " "
+            + str(concept.get("narrative_oneliner", ""))).lower()
+    _contrast = any(k in _txt for k in
+                    ("대비", "각자", "동시", "vs", "반면", "는데", "따로", "반대", "한쪽", "달라", "둘 다",
+                     "딴 세상", "딴세상", "서로"))
+    _has_split = any((c.get("edit_effect") or "").startswith("split") for c in cuts)
+    if not (_both and _contrast and not _has_split):
+        return 0
     # distinct clips in cut order (the Writer usually alternates leo/ryani → natural contrast order)
     seen: set = set()
     distinct = []
@@ -5467,6 +5481,11 @@ def _render_realfootage_with_retry(concept: dict, target: dt.date,
             return _finish(_to_best)
         if progress_cb:
             progress_cb(f":repeat: real_footage 시도 {attempt}/{max_attempts}")
+        # PD 2026-11-30: compose the two-pet split on the FINAL concept that actually renders.
+        # The editor/Giri re-propose above rebuilds cur_concept, dropping a split composed at
+        # propose time — so re-apply here (self-gated: no-op unless it reads as a both-pet
+        # contrast with no split yet) so "조건 오면 해봐야지" survives to the render.
+        _autocompose_rf_split(cur_concept, progress_cb)
         out, report, card_id = _render_realfootage_direct(cur_concept, target, con, progress_cb)
         last_out = out or last_out
         last_card_id = card_id or last_card_id
