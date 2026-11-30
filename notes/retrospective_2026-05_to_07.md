@@ -1292,10 +1292,17 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   써라"), 그리고 그 첫 반려(log line 50331)가 첫 Errno 24(52542)보다 ~2000줄 *먼저*다 → **게이트 반려가 grind를
   트리거하고 FD 고갈은 결과.** 메커니즘=11-17 split 작업이 `_rf_structure_issues`에 "두 펫 대비면 split 강제"
   재제안을 넣었는데 **Writer는 cross-cut 디폴트라 split을 안 만든다**(주석이 자백: "허용≠행동 … 0 splits")→매
-  two-pet 컨셉이 수렴 못 하고 churn→reviewer-rewrite×self-heal 중첩→FD 고갈·비용. Fix(cc05d53)=**split은
-  요구 아닌 *선호***(PD "가능하면 쓰라는거지 매번은 아냐" — both-pet 우선순위-아닌-요구 원칙과 동일): bias는
-  upstream Director(프로미넌트 클립으로 구성)에 두고 producer post-write 재제안 제거, cross-cut도 ship.
-  `RF_SPLIT_ENFORCE=1` 복원. 체커는 split 미집행이라 lockstep 유지. **★★메타교훈(이 세션 3연속 오진의 피):
+  two-pet 컨셉이 수렴 못 하고 churn→reviewer-rewrite×self-heal 중첩→FD 고갈·비용. Fix 진화(2단계): **①cc05d53(틀림)=bias-only
+  스킵** — 재제안은 없앴지만 split이 *아예 안 일어남*(Writer가 cross-cut 디폴트). PD 2연속 교정 "발동 조건
+  왔으면 해봐야지" + "4컷도 있고 더 다양해야". **②e5091f4(정답)=결정론적 자동구성 + N-pane.** `_autocompose_rf_split`:
+  두 펫 대비 컨셉에 split 없으면 distinct 클립들을 **한 N-pane 컷으로 직접 병합**(Writer 의존·재제안 0) —
+  팬 수는 가용 distinct로 스케일(2=상하 모션와이프·3=트립틱·4=쿼드). accent 유지(≥3 distinct 필요, ≥1은 일반컷으로
+  남겨 길이 확보; 순수 2클립은 길이상 cross-cut이 나아 스킵="가능하면"). 렌더(cameraman)=secondary_asset_id +
+  split_asset_ids(≤3 추가)→split_panels, `_prerender_split_cuts`가 팬수로 레이아웃(2 wipe/3 vstack/4 xstack 2×2),
+  실footage 검증. lockstep=모든 edit_effect 체크 startswith("split_")로 통일(트립틱/쿼드 인식). `RF_SPLIT_ENFORCE=1`로
+  옛 재제안 복원·`RF_SPLIT_AUTOCOMPOSE=0`로 자동구성 끔. **★교훈(이 fix의 피): "집행하지 마라"≠"하지 마라" — 선호를
+  재제안으로 *집행*하면 churn이지만, *결정론적으로 직접 해주면* 집행도 churn도 아니다(선호를 공급쪽에서 실현,
+  거부쪽 집행 금지 — [[rf_bothpet_pool_build_floor]] 원칙의 split 버전). bias-only로 "안 하는" 건 PD가 원한 게 아니었다.** **★★메타교훈(이 세션 3연속 오진의 피):
   "요 근래 생겼다"는 최근-변경을 가리킨다 — 오래된 코드패턴(FD누수·_db())을 근본으로 지목하기 전에 *언제부터*인지
   먼저 물어라. 그리고 self-heal 진단 아티팩트는 *마지막* 실패상태(6라운드 끝)를 본다 — 트리거는 *첫* 반려 사유
   (배치 로그 앞부분)에 있지 종착 Errno에 있지 않다. 증상(비용·FD)을 캡하는 건 출혈은 멈추지만 근본이 아니다 —
