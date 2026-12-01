@@ -54,6 +54,23 @@ _TEXT_RATE_PER_MTOK = {
     "google": 0.5,
 }
 
+# PD 2026-12-01: the flat provider rate OVER-charged cheap models ~15× — grounding runs on
+# gpt-4o-mini (~$0.26/Mtok blended) but was billed at gpt-4.1's $4, so the ledger reported
+# grounding as the #1 cost ($18/night) when its REAL spend was ~$1. Rate by MODEL when the
+# name identifies a cheap tier (mini / flash / haiku / nano). Substring match, case-insensitive.
+_MODEL_RATE_PER_MTOK = {
+    "gpt-4o-mini": 0.26, "o4-mini": 0.6, "mini": 0.26,      # OpenAI small
+    "flash": 0.2, "haiku": 1.2, "nano": 0.2,                # Gemini Flash / Claude Haiku
+}
+
+
+def _text_rate(provider: str, model: str | None) -> float:
+    m = (model or "").lower()
+    for key, rate in _MODEL_RATE_PER_MTOK.items():
+        if key in m:
+            return rate
+    return _TEXT_RATE_PER_MTOK.get((provider or "").lower(), 0.0)
+
 
 def _price(key: str) -> float:
     env = os.getenv(f"API_PRICE_{key.upper()}")
@@ -103,8 +120,8 @@ def log_call(provider: str, service: str, *, price_key: str | None = None,
                 _tok = 0
         if est_cost is None:
             if (service or "").lower() == "text" and _tok > 0:
-                # token-priced: $/1M × tokens (falls back to flat per-call if provider unknown)
-                _rate = _TEXT_RATE_PER_MTOK.get((provider or "").lower())
+                # token-priced: $/1M × tokens, rate by MODEL (cheap tiers ≠ provider flagship)
+                _rate = _text_rate(provider, model)
                 est_cost = (_tok / 1_000_000.0) * _rate if _rate else _price(price_key or "") * max(1, units)
             else:
                 est_cost = _price(price_key or "") * max(1, units)
