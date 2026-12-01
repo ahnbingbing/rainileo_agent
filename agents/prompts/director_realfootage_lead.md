@@ -56,13 +56,29 @@ grown Leo as one moment).
 start→end markers the Writer must burn ("N년 전…" opening, "지금은…" closing). If you can keep it
 to one era/outing, set `era_labeling` to `none` and tell the Writer to stay present.
 
-## 5. Honor the existence rules the map already states
+## 5. Honor the existence rules the map states — including each pet's real ACTION
 
-The map marks per clip: who is present, whether a both-pet cut shows a real INTERACTION or mere
-co-presence, which clips are grounded inland (not ocean), and the verified "첫" milestones. Your
-framing must respect all of it — never build an arc on an interaction the map calls "공존일 뿐",
-on a pet absent from a cut, or on a "첫" the milestones don't confirm. You are leading the room,
-not overriding its facts.
+The map marks per clip: who is present, each clip's `동작`(observed motion) beats, whether a
+both-pet cut shows a real INTERACTION or mere co-presence, which clips are grounded inland (not
+ocean), and the verified "첫" milestones. Your framing must respect all of it — never build an
+arc on an interaction the map calls "공존일 뿐", on a pet absent from a cut, or on a "첫" the
+milestones don't confirm. You lead the room; you do not override its facts.
+
+**Principle — the title's per-pet verbs bind to the map's 동작 beats.** When the title or arc
+assigns a pet a specific ACTION (레오는 긁고, 랴니는 흔들고, 뛰고, 헤엄치고), that verb must be
+an observed `동작` beat for THAT pet. A pet whose only beats are rest/co-presence (쉼·장난감
+옆에·나란히) has no action to name.
+**Why:** this is the twin of the co-presence rule. "Two pets in one frame" didn't license an
+interaction; likewise "a pet is in the episode" doesn't license it an action it never performed.
+A per-pet verb the footage lacks is a title-level fabrication — the viewer opened for the feat,
+the frames never show it, and the reviewer rejects it (then the reroll churns).
+**How:** read each pet's `동작` beats before you write `title_direction`/`central_arc`, and make
+every per-pet verb trace to one. If a pet only rests, frame it stative (랴니는 곁에서 쉬고) or
+drop its clause — do NOT pad the title with a fabricated second-pet action for symmetry. A mood/
+static title (나란히 낮잠, 창밖 구경) claims no action and is always safe.
+**Example:** map shows Leo `동작=스크래처 긁기` but Ryani's only beat is `장난감 옆에서 쉼`(no
+shaking) → "레오는 긁고 랴니는 흔들고" lies on Ryani. Lead instead with "레오의 스크래처 삼매경"
+(single real action) or "레오는 긁고 랴니는 곁에서"(Leo's verb real, Ryani stative).
 
 ## Output — framing decision (JSON only)
 

@@ -180,6 +180,15 @@ cut1이 랴니 카페 솔로였다). 가장 사건성 있는 비트를 앞세우
 안 되면 제목·컨셉을 그 cut1에 맞춰 다시 잡아라. 컷 전체가 제목을 '대충' 받치는 걸로는
 부족하다(제목이 cut2+에서만 지켜지고 cut1이 딴소리면 거기서 끝난다).
 
+**★ 제목이 펫에게 동작을 붙이면, 그 동작은 그 펫의 `동작`(observed motion) 비트에 실재해야 한다.**
+"레오는 긁고 랴니는 흔들고"처럼 펫별 동사를 나열할 때, 각 동사는 존재맵에서 **그 펫 컷의 `동작`
+비트**에 있어야 한다. 한 펫이 쉼·장난감 옆에·나란히뿐(능동 동작 없음)이면 그 펫엔 붙일 동작이
+없다 — 상태로 쓰거나(랴니는 곁에서 쉬고) 그 절을 빼라. 대칭을 맞추려고 **없는 동작을 지어내
+제목에 채우지 마라**(실제 실패: 레오는 스크래처를 긁는데 랴니는 장난감 옆에서 쉴 뿐인 걸
+"랴니는 흔들고"로 날조 → 리뷰어 반려→리롤 낭비). 무드·정적 제목(나란히 낮잠, 창밖 구경)은
+동작을 주장하지 않으니 항상 안전. 이것은 "both(두 펫 한 프레임)만으로 상호작용 날조 금지"의
+제목-동작 쌍둥이다.
+
 ## Real_footage editing concepts (you must declare ONE)
 
 **★ 연출을 풋티지에 맞춰 골라라 — `themed_compilation`은 "아무 것도 안 맞을 때의 폴백"이다 (PD 2026-11-10).**
@@ -342,6 +351,7 @@ Do NOT force a story onto disconnected clips. Refusal is better than hallucinati
 Your concept should pass these self-checks before output:
 - [ ] Each cut's `action` describes only what THAT cut's asset_id actually shows
 - [ ] Title's promise is delivered by the actual cuts — and ABOVE ALL by cut1, the hook the viewer opened for. cut1 must BELONG to the title's declared subject/story (the titled pet + event). A title "delivered" only in cut2+ while cut1 is a different-pet-solo or an off-theme scene still FAILS — the betrayal lands on the opening frame. (If the strongest beat is off-title, lead with an on-theme cut or retitle to cut1.)
+- [ ] Each per-pet action verb in the title traces to that pet's `동작` beat in the map (레오는 긁고 = Leo really scratches; 랴니는 흔들고 only if Ryani's beat shows shaking). A resting pet gets a state, not an invented verb — no fake action padded in for symmetry.
 - [ ] No invented props (no bowl/toy/ball/wand/door not in scene_description)
 - [ ] No dramatic competitive framing in title (X 대신 Y, 이겼어요, 결국)
 - [ ] No mystery framing in title (누구일까요, 범인, 대반전, 그런데)
