@@ -2703,14 +2703,19 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   실질 레버. cf [[view_data_concrete_hook_title]].
   - **★재발+기계적 근인(11/23, 댓글 에이전트).** 시청자 댓글 답글 에이전트(`agents/comment_agent.py`)도
     11/13 빌드 후 **crontab 미등록**으로 10일간 잠들어, PD가 "유툽 댓글이 다 안 달린 것 같다"로 체감했다 —
-    C_dormant의 정확한 재발(빌드≠가동). **이 패턴을 자꾸 밟게 만드는 기계적 원인 = `deploy/pull_deploy.sh`는
-    crontab을 재설치하지 않는다(설치는 `bootstrap.sh`만).** 그래서 `crontab.vm`에 줄을 추가하고 `git push`해도
-    cron은 *조용히* 안 돈다(코드·파일은 pull되지만 rianileo crontab은 옛 상태). **교훈: `crontab.vm` 수정은
-    VM에서 `crontab -u rianileo deploy/crontab.vm` 1회 재설치까지가 "배포"다** — push만으로 끝이 아니다. 실제
-    가동 스위치(SAFE 자동게시)는 `deploy.env`의 `COMMENT_AGENT_AUTOPOST_SAFE`에 둬서 crontab 재설치 없이도
-    플립 가능하게 했다(.env 하드훅 우회=코드/크론 기본값 경로, §4.5 확립 패턴과 동형). 멱등은 `handled_comments`
-    테이블(두 번 답 안 함·승인큐 재스팸 안 함)로. ★점검 리플렉스=새 주기 기능을 빌드하면 "crontab 줄 + VM 재설치 +
-    kill-switch env"까지가 체크리스트.
+    C_dormant의 정확한 재발(빌드≠가동). **이 패턴을 자꾸 밟게 만든 기계적 근인 = `deploy/pull_deploy.sh`가
+    crontab을 재설치하지 않았다(설치는 `bootstrap.sh` 1회만)** — `crontab.vm`에 줄을 추가하고 `git push`해도
+    cron은 *조용히* 안 돌았다(코드·파일은 pull되지만 rianileo crontab은 옛 상태). 이 조용한 config no-op가
+    댓글봇을 10일(11/13~23) 재우고, 12/1엔 **마일스톤 nightly와 댓글봇 전체-카탈로그 스캔을 한 번에** stranded시켰다.
+    **Fix(ef03127) = 근인을 엔진에서 닫았다**: `pull_deploy.sh`가 LOCAL→REMOTE에서 `deploy/crontab.vm`이 바뀌면
+    `crontab deploy/crontab.vm`을 재설치한다(requirements.txt "변경시만" 가드와 동형; 배포는 rianileo 유저라
+    sudo·`-u` 불필요; 비치명적이라 crontab 하자가 코드배포·라이브봇을 안 막음). 이제 crontab 변경은 push만으로
+    **스스로 가동**된다 — "VM 수동 재설치"는 더 이상 배포의 일부가 아니다. 실제 가동 스위치(SAFE 자동게시)는
+    여전히 `deploy.env`의 `COMMENT_AGENT_AUTOPOST_SAFE`에 둬 재설치 없이 플립 가능(.env 하드훅 우회=코드/크론
+    기본값 경로, §4.5 확립 패턴과 동형). 멱등은 `handled_comments` 테이블(두 번 답 안 함·승인큐 재스팸 안 함)로.
+    ★점검 리플렉스=새 주기 기능 = "crontab 줄 + kill-switch env"(VM 수동 재설치 단계는 엔진이 흡수). ★메타 =
+    **빌드≠가동을 자꾸 밟으면 리마인더(수동 리플렉스)를 늘리지 말고 기계적 근인을 엔진에서 없애라** — 리마인더는
+    또 잊히지만 엔진은 안 잊는다(§4.17 recentwindowblind의 '조용한 no-op'와 형제; 둘 다 "조용히 커버리지가 잘림").
 - **C_overlayvsv2v. 실사 위 "할로윈 필터/오버레이"는 합성이 아니라 video-to-video다 — 요소를 오려붙이면 무조건
   싸구려(11/3~4, 할로윈 MV `Kl8x-c-y3X0`)** — 실사 컷을 할로윈답게 만드는 대장정. ★스파인=**합성(composite)으로는
   천장을 못 넘는다.** 시도 순서대로 전부 PD 반려: ①ffmpeg/PIL 수제 파티클·박쥐(플랫 클립아트) ②Pixabay 스톡 글리터
