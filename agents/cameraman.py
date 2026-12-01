@@ -3032,6 +3032,129 @@ def _grounding_constraint_line(g: dict) -> str:
     return line + ". ".join(parts_) + "."
 
 
+def footage_reality_brief(
+    avail_videos: list,
+    archive_videos: list,
+    outings: list,
+    reuse_segs: dict,
+    avoid_overused: dict,
+) -> "tuple[dict, str]":
+    """The Cameraman's VOICE — 'footage reality' spoken INTO the propose room.
+
+    Director-led roundtable, Phase 1 (PD 2026-12-01, notes/director_led_roundtable_design.md).
+    The SAME facts the deterministic Tier-2 gates compute post-hoc (cross-outing coherence,
+    era-mix, clip-reuse/cooldown, render feasibility, grounding) are instead SPOKEN up front
+    as composition guidance — so the Writer composes WITH them instead of getting rejected
+    after. The shift that matters: these are FRAMING CHOICES, not drops. "clips from
+    different outings" is not a reject reason — it's a cue to frame a compilation/비교 (카페
+    투어 / 그때 vs 지금) instead of faking one continuous event. The Tier-2 gates STAY as a
+    backstop this phase; the voice only moves the knowledge earlier in the room.
+
+    Returns (brief, voice): `brief` is the structured dict (goes into the LLM context as
+    `cameraman_brief`, and is the handle future phases use to demote a gate / feed Giri);
+    `voice` is the narrated Korean block appended to the propose prompt. Synthesizes
+    already-computed pool structures — no new DB work. Kill-switch RF_CAMERAMAN_VOICE=0
+    falls back to producer's legacy scattered hints.
+    """
+    pool = [v for v in (avail_videos or []) if isinstance(v, dict)]
+    arch = [v for v in (archive_videos or []) if isinstance(v, dict)]
+    # archive clips are often also merged into the pool — dedupe by id so the brief doesn't
+    # list the same clip twice (token waste + noise).
+    allv, _seen = [], set()
+    for v in pool + arch:
+        vid = v.get("id")
+        if vid and vid in _seen:
+            continue
+        if vid:
+            _seen.add(vid)
+        allv.append(v)
+
+    # era-mix fact: the span the deterministic temporal gate would later measure.
+    years = sorted({int((v.get("date") or "")[:4]) for v in allv
+                    if (v.get("date") or "")[:4].isdigit()})
+    era: dict = {}
+    if years:
+        era = {"earliest_year": years[0], "latest_year": years[-1],
+               "spans_years": years[-1] - years[0], "has_archive": bool(arch)}
+
+    # render feasibility: low-motion reads as a still (ken-burns only, never an action lead);
+    # long originals can carry a whole episode if one of them tells the story.
+    low_motion = [v.get("id") for v in pool if v.get("motion") == "low" and v.get("id")]
+    _long_min = float(os.getenv("RF_ONETAKE_MIN_SEC", "12"))
+    long_carry = [v.get("id") for v in allv
+                  if isinstance(v.get("dur"), (int, float)) and v.get("dur") >= _long_min
+                  and v.get("id")]
+
+    # grounding: clips the geo scrub already marked inland/non-ocean (marker lives in sc).
+    inland = [v.get("id") for v in allv if "[지오:" in (v.get("sc") or "") and v.get("id")]
+
+    # reuse cooldown: segments recent episodes already used (reuse needs non-overlap).
+    reuse = {aid: segs for aid, segs in (reuse_segs or {}).items() if segs}
+
+    # outing structure, condensed — full per-clip detail already in candidate_outings.
+    outing_brief = [{"id": f"{o.get('date')}@{o.get('location')}", "date": o.get("date"),
+                     "location": o.get("location"), "n_clips": o.get("n_clips"),
+                     "is_outing": o.get("is_outing"), "clip_ids": o.get("clip_ids")}
+                    for o in (outings or [])]
+
+    freshness = {k: (avoid_overused or {}).get(k) for k in
+                 ("over_used_locations", "over_used_activity", "over_used_location_activity")
+                 if (avoid_overused or {}).get(k)}
+
+    brief = {
+        "outings": outing_brief,
+        "era": era,
+        "render": {"low_motion_clips": low_motion, "long_can_carry_whole": long_carry},
+        "grounding": {"inland_nonocean_clips": inland},
+        "reuse_cooldown_segments": reuse,
+        "freshness": freshness,
+    }
+
+    # The narrated voice — what the Cameraman SAYS in the room. Clip-id-anchored FACTS, so
+    # the Writer doesn't have to (mis-)infer them from raw fields. Framing, not prohibition.
+    lines = ["## 🎥 카메라맨 — footage 현실 브리핑 (작곡 전에 읽어라; 금지 목록이 아니라 "
+             "이 풀로 무엇을 어떻게 만들 수 있는지의 사실이다):"]
+    if outing_brief:
+        lines.append(
+            f"• 나들이 묶음 {len(outing_brief)}개 감지(candidate_outings에 clip_ids). 한 나들이 **안에서** "
+            "처음→중간→끝으로 짜면 가장 응집력 있다(디폴트·가장 안전). 서로 **다른** 나들이의 클립을 "
+            "함께 쓰는 건 금지가 아니라 **프레이밍 선택**이다 — '하나의 사건'인 척하지 말고 비교/모음"
+            "('카페 투어', '그때 vs 지금')으로 명시 프레이밍하고 각 컷 시점을 라벨하라. 어떻게 엮느냐의 "
+            "문제이지 드롭 사유가 아니다.")
+    if era.get("spans_years", 0) >= 1 or era.get("has_archive"):
+        lines.append(
+            f"• 풀 시대폭 {era.get('earliest_year')}–{era.get('latest_year')}년"
+            f"({era.get('spans_years')}년차{', 아카이브 포함' if era.get('has_archive') else ''}). "
+            "다른 시기 클립을 섞으면 **여는 캡션에 출발 시점('N년 전'), 끝 캡션에 도착 시점('지금은')**을 "
+            "번인 캡션(제목 아님)에 찍어라 — 촬영일 차이는 결정론 게이트가 재므로 숨길 수 없다.")
+    if low_motion:
+        lines.append(
+            f"• 저모션(정지사진처럼 읽히는) 클립: {', '.join(low_motion[:8])}"
+            f"{' 외' if len(low_motion) > 8 else ''} — 사건 리드컷(cut1)이 아니라 켄번스 브릿지/받침컷으로. "
+            "먹방·물놀이·놀이처럼 **뭔가 벌어지는** 컷을 앞세워라.")
+    if inland:
+        lines.append(
+            f"• 내륙/비바다 그라운딩(맵) 클립: {', '.join(inland[:8])}"
+            f"{' 외' if len(inland) > 8 else ''} — 물이 보여도 바다 아님. '바다/바닷가/파도/첫 바다' 금지, "
+            "실지명이나 물놀이 행동으로 가라.")
+    if reuse:
+        lines.append(
+            "• 구간 쿨다운: recently_used_segments의 클립은 최근 회차가 이미 그 구간을 썼다 — 다시 쓰려면 "
+            "겹치지 않는 trim_start를 골라라(겹치는 구간 재사용은 거부된다).")
+    if freshness:
+        bits = []
+        if freshness.get("over_used_locations"):
+            bits.append("장소 " + "·".join(freshness["over_used_locations"][:4]))
+        if freshness.get("over_used_activity"):
+            bits.append("활동 " + "·".join(freshness["over_used_activity"][:4]))
+        lines.append(
+            f"• 최근 과다사용({'; '.join(bits)}): available_videos는 신선순 정렬이다. 풍부한 안 써본 "
+            "나들이가 없을 때만 다른 장소/활동을 우선하고, 과다사용 **활동**을 이번 회차의 중심 컨셉/제목"
+            "으로 삼지 마라(쓰더라도 조연 한 컷 이하).")
+    voice = "\n".join(lines)
+    return brief, voice
+
+
 def _rf_action_grounded_captions(work_dir: Path, manifests: dict, anim_dir: Path,
                                  progress_cb=None, dry_run: bool = False) -> None:
     """PD 2026-07-06 (Layer 2 — upstream): write RF captions FROM the clip's observed

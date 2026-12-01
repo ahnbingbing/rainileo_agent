@@ -4326,8 +4326,35 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
          for v in (avail_videos + _arch_field)
          if isinstance(v.get("dur"), (int, float)) and v.get("dur") >= _LONG_MIN),
         key=lambda v: -(v.get("dur") or 0))[:12]
+    # PD 2026-12-01 (Director-led roundtable, Phase 1): the Cameraman speaks the footage
+    # reality — outings / era span / reuse cooldown / render feasibility / grounding — as
+    # FACTS up front (not a post-hoc gate drop). Structured `cameraman_brief` goes into the
+    # room; the narrated `_cam_voice` is appended to the prompt below, consolidating the
+    # scattered outing/freshness/reuse hints into one coherent voice. RF_CAMERAMAN_VOICE=0
+    # reverts to those legacy hints. notes/director_led_roundtable_design.md.
+    _cam_voice = ""
+    _cam_brief: dict = {}
+    if os.getenv("RF_CAMERAMAN_VOICE", "1") != "0":
+        try:
+            from agents.cameraman import footage_reality_brief
+            _cam_brief, _cam_voice = footage_reality_brief(
+                avail_videos, _arch_field, _outings, _reuse_segs, _avoid_overused)
+        except Exception as e:
+            log.warning("cameraman voice brief failed (falling back to legacy hints): %s", e)
+            _cam_voice = ""
+    # Serialize only the NON-redundant synthesized facts into the prompt — outings / reuse /
+    # freshness / per-clip motion already live in candidate_outings / recently_used_segments /
+    # avoid_overused_setups / available_videos; the narrated voice carries the composition
+    # guidance. (The full struct the builder returns is kept for future machine consumers.)
+    _cam_brief_compact = {
+        "era": _cam_brief.get("era"),
+        "inland_nonocean_clips": (_cam_brief.get("grounding") or {}).get("inland_nonocean_clips"),
+    } if _cam_brief else {}
     rf_context = {
         "target_date": target.isoformat(),
+        # PD 2026-12-01: the Cameraman's structured footage-reality brief (compact; narrated
+        # voice appended to the prompt). Present only when RF_CAMERAMAN_VOICE != 0.
+        **({"cameraman_brief": _cam_brief_compact} if _cam_brief_compact.get("era") else {}),
         # PD 2026-11-10: rich long-original clips (12s+) as INFORMATION, not a mandate. If ONE
         # of these tells the whole story, use it whole (don't fragment it into fake montage cuts);
         # otherwise the story decides the cut count (1→N, incl. a photo+video memory mix). The
@@ -4487,28 +4514,36 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
              "starting with '['."
              f"\n\n본문 길이 예산: 모든 컷 duration_seconds 합 ≤ {_rf_body_budget():.0f}초 "
              "(모든 컷은 서로 다른 asset_id).")
-    if _outings:
-        user += ("\n\n⭐ 나들이 우선(candidate_outings): 각 항목은 같은 날·같은 장소의 클립 묶음 "
-                 "= 하나의 실제 사건이고, 모두 최근에 *이벤트로 쓰지 않은* 것이다(쿨다운 통과). "
-                 "기본값은 이 중 ONE 나들이(되도록 컷이 많은 풍부한 것)를 골라 그 안의 영상들로 "
-                 "처음→중간→끝 video-first 에피소드를 짜는 것 — 서로 다른 날/해의 무관한 클립을 "
-                 "이어 붙여 '하나의 사건'인 척하지 마라('각자의 방식' 금지). 그 나들이의 장소가 "
-                 "avoid_overused_setups에 있어도 우선해도 된다 — 반복의 단위는 *장소*가 아니라 "
-                 "*이벤트*다(같은 home이라도 안 써본 다른 날의 사건이면 새 콘텐츠). 여러 날을 "
-                 "섞는 건 명시적 '그때 vs 지금' 비교일 때만 하고, 그때는 각 컷의 시점을 캡션에 라벨하라.")
-    if (_avoid_overused.get("over_used_locations") or _avoid_overused.get("over_used_location_activity")
-            or _avoid_overused.get("over_used_activity")):
-        user += ("\n\n⚠️ 신선도: available_videos는 신선한(덜 쓴) 클립부터 정렬돼 있다. "
-                 "avoid_overused_setups의 장소/활동은 최근 과도하게 반복됐으니, 고를 만한 풍부한 "
-                 "나들이가 없을 때는 컷의 과반을 그쪽으로 채우지 말고 야외/카페/옛 영상 등 다른 "
-                 "장소·활동을 우선 골라라. (단 위 ⭐나들이 우선이 상위 규칙 — 풍부한 안 써본 "
-                 "나들이가 있으면 그 장소가 과대표집이어도 그걸 골라라.) ★over_used_activity의 활동"
-                 "(낮잠·산책 등)은 최근 회차가 이미 그 활동으로 나갔다 — 그 활동을 이번 회차의 "
-                 "*중심 컨셉/제목*으로 삼지 말고, 쓰더라도 조연 한 컷 이하로.")
-    if _reuse_segs:
-        user += ("\n\n⚠️ 구간 재사용: recently_used_segments는 최근 에피소드가 이미 쓴 "
-                 "(클립별) 구간이다. 같은 클립을 다시 쓰려면 그 구간과 겹치지 않는 다른 "
-                 "trim_start를 골라라 — 겹치는 구간 재사용은 거부된다(동일 구간 반복 방지).")
+    # PD 2026-12-01 (Director-led roundtable, Phase 1): the Cameraman's consolidated voice
+    # REPLACES the three scattered outing/freshness/reuse hints — same content, one coherent
+    # footage-reality brief, plus clip-id-anchored era/feasibility/grounding facts stated as
+    # FRAMING CHOICES (different outings → compilation, not a drop). RF_CAMERAMAN_VOICE=0
+    # restores the legacy per-aspect hints below.
+    if _cam_voice:
+        user += "\n\n" + _cam_voice
+    else:
+        if _outings:
+            user += ("\n\n⭐ 나들이 우선(candidate_outings): 각 항목은 같은 날·같은 장소의 클립 묶음 "
+                     "= 하나의 실제 사건이고, 모두 최근에 *이벤트로 쓰지 않은* 것이다(쿨다운 통과). "
+                     "기본값은 이 중 ONE 나들이(되도록 컷이 많은 풍부한 것)를 골라 그 안의 영상들로 "
+                     "처음→중간→끝 video-first 에피소드를 짜는 것 — 서로 다른 날/해의 무관한 클립을 "
+                     "이어 붙여 '하나의 사건'인 척하지 마라('각자의 방식' 금지). 그 나들이의 장소가 "
+                     "avoid_overused_setups에 있어도 우선해도 된다 — 반복의 단위는 *장소*가 아니라 "
+                     "*이벤트*다(같은 home이라도 안 써본 다른 날의 사건이면 새 콘텐츠). 여러 날을 "
+                     "섞는 건 명시적 '그때 vs 지금' 비교일 때만 하고, 그때는 각 컷의 시점을 캡션에 라벨하라.")
+        if (_avoid_overused.get("over_used_locations") or _avoid_overused.get("over_used_location_activity")
+                or _avoid_overused.get("over_used_activity")):
+            user += ("\n\n⚠️ 신선도: available_videos는 신선한(덜 쓴) 클립부터 정렬돼 있다. "
+                     "avoid_overused_setups의 장소/활동은 최근 과도하게 반복됐으니, 고를 만한 풍부한 "
+                     "나들이가 없을 때는 컷의 과반을 그쪽으로 채우지 말고 야외/카페/옛 영상 등 다른 "
+                     "장소·활동을 우선 골라라. (단 위 ⭐나들이 우선이 상위 규칙 — 풍부한 안 써본 "
+                     "나들이가 있으면 그 장소가 과대표집이어도 그걸 골라라.) ★over_used_activity의 활동"
+                     "(낮잠·산책 등)은 최근 회차가 이미 그 활동으로 나갔다 — 그 활동을 이번 회차의 "
+                     "*중심 컨셉/제목*으로 삼지 말고, 쓰더라도 조연 한 컷 이하로.")
+        if _reuse_segs:
+            user += ("\n\n⚠️ 구간 재사용: recently_used_segments는 최근 에피소드가 이미 쓴 "
+                     "(클립별) 구간이다. 같은 클립을 다시 쓰려면 그 구간과 겹치지 않는 다른 "
+                     "trim_start를 골라라 — 겹치는 구간 재사용은 거부된다(동일 구간 반복 방지).")
     from agents.llm_cascade import call_text_cascade, call_text_cached
     if os.getenv("RF_PROMPT_CACHE", "1") != "0":
         # HEAVY prompt (~80-180k tok): cache the static system+pool, send only the
