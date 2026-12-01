@@ -1420,21 +1420,21 @@ def propose_concepts(target: dt.date, context: dict, style_filter: str | None = 
         verdict = _rv.run_reviewer(concepts, _macro, style_filter or "both", progress_cb)
         if verdict.get("pass") or _attempt >= max_rw:
             break
-        # PD 2026-11-30 (footage-고갈 조기중단): the reviewer's rejection is almost always
-        # "최근 업로드와 차별화하라" — unsatisfiable when the fresh-footage pool is EXHAUSTED,
-        # because a rewrite can only re-pick from the SAME tiny pool → same clips → same
-        # "too similar" verdict, burning every remaining pass for nothing (card ships empty).
-        # So if a pass introduces NO new footage vs. everything already seen, the pool can't
-        # differentiate — stop now instead of grinding. RF-only (AV reuses asset_ids as
-        # generation refs, so "no new asset" there isn't exhaustion). RF_REWRITE_EXHAUSTION_STOP=0 reverts.
+        # PD 2026-11-30 (재작성 조기중단): the reviewer's rejection is almost always "최근 업로드와
+        # 차별화하라" — unsatisfiable when a rewrite keeps RE-PICKING THE SAME CLIPS (introduces no
+        # new footage vs. the prior pass), so the verdict can't change and the remaining passes burn
+        # for nothing. This is a GENERATOR convergence stall, NOT pool exhaustion — the pool is
+        # ~3.6k usable clips (PD 2026-12-01); the Writer just isn't widening its selection. Stop
+        # when a pass adds no new asset_id. RF-only (AV reuses asset_ids as generation refs, so
+        # "no new asset" there isn't the same signal). RF_REWRITE_EXHAUSTION_STOP=0 reverts.
         if (style_filter == "real_footage"
                 and os.getenv("RF_REWRITE_EXHAUSTION_STOP", "1") != "0"):
             _now = {a for _c in (concepts or []) for _cut in (_c.get("cuts") or [])
                     for _k in ("asset_id", "secondary_asset_id") if (a := _cut.get(_k))}
-            if _now and _now <= _seen_assets:  # nothing new introduced → exhausted
+            if _now and _now <= _seen_assets:  # rewrite introduced NO new clip → won't converge
                 if progress_cb:
-                    progress_cb(":stop_sign: Reviewer 재작성 중단 — 신선 footage 고갈"
-                                "(같은 클립 재선택, 더 돌려도 '너무 비슷' 반복). 빈 슬롯은 다음 배치.")
+                    progress_cb(":stop_sign: Reviewer 재작성 중단 — 같은 클립 재선택(새 클립 0), "
+                                "더 돌려도 '너무 비슷' 반복 (풀은 수천 가용 — Writer가 선택을 안 넓힘).")
                 break
             _seen_assets |= _now
         context["reviewer_feedback"] = (

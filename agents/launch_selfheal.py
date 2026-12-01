@@ -69,6 +69,26 @@ def classify_failure(logtext: str) -> str:
     return "unknown"
 
 
+# PD 2026-12-01: the self-heal terminal label used to say "풀 고갈"(pool exhausted) for ANY
+# repeated RF failure — but the pool is ~3,669 usable clips (measured), so that label was FLAT
+# WRONG and kept misleading diagnosis into "small pool" rabbit-holes. A repeated same-category
+# failure means the GENERATOR keeps producing an unsatisfiable result, NOT that footage ran out.
+# State the ACTUAL root per category so the log can't be misread.
+_RF_FAIL_ROOT = {
+    "content_gutted": "coherence 게이트가 비일관(다른 나들이) 컷을 드롭→stub(너무 짧음): 선택이 "
+                      "한 나들이로 안 모임 (풀 크기 아님 — 가용 수천 클립)",
+    "giri_fail":      "Giri 반려 반복(캡션↔footage 불일치 등 — 렌더물 품질)",
+    "asset_not_found": "소스 클립 부재/다운로드 실패 반복",
+    "face_defect":    "얼굴 무결성 게이트 반려 반복",
+    "render_error":   "렌더 예외 반복",
+    "no_concept":     "컨셉 생성 실패 반복",
+}
+
+
+def _rf_fail_root(cat: str) -> str:
+    return _RF_FAIL_ROOT.get(cat, f"같은 실패({cat}) 반복")
+
+
 def _remediate(category: str, round_no: int) -> str:
     """Apply a SAFE knob for the next round (no source edits). Returns a label.
 
@@ -303,7 +323,9 @@ def run_with_selfheal(target: dt.date, *, max_rounds: int = 3,
     # PD 2026-11-30 (비용 폭주): "RF renders are FREE" was HALF-true — the ffmpeg render is
     # free, but every RF reroll re-runs the Opus Writer/Director + VLM-grounding PROPOSE stack,
     # which is NOT free. A 6-round RF budget × the inner reviewer-rewrite loop re-proposed a
-    # stubborn (pool-exhausted) slot ~36× and still shipped it EMPTY. Trim 6→3; the per-slot
+    # stubborn slot ~36× and still shipped it EMPTY (stubborn = the generator keeps producing the
+    # same unsatisfiable concept, e.g. a coherence-gutted cross-outing mix — NOT pool size). Trim
+    # 6→3; the per-slot
     # RF reroll CAP below is the structural stop. RF_SELFHEAL_ROUNDS raises it back if needed.
     _rounds = max(max_rounds, int(os.getenv("RF_SELFHEAL_ROUNDS", "3"))) \
         if any(l == "real_footage" for l, _ in want) else max_rounds
@@ -409,9 +431,10 @@ def run_with_selfheal(target: dt.date, *, max_rounds: int = 3,
                 _rf_free = (lane == "real_footage")
                 # PD 2026-11-30: RF reroll is NOT free (re-runs the Opus+VLM propose stack). Cap it
                 # per slot, and stop early when the SAME failure category repeats — that means the
-                # pool is exhausted (unsatisfiable), so another reroll re-picks the same clips and
-                # fails the same way. The slot ships EMPTY either way; this just stops paying ~36
-                # proposals to arrive at the same empty. RF_SELFHEAL_REROLLS raises the cap.
+                # GENERATOR keeps producing an unsatisfiable result (e.g. content_gutted = a cross-
+                # outing incoherent selection the coherence gate guts), so another reroll fails the
+                # same way. NOT pool exhaustion (the pool is ~3.6k usable clips — PD 2026-12-01).
+                # Ships EMPTY either way; this stops paying ~36 proposals for the same empty.
                 _rf_cap = int(os.getenv("RF_SELFHEAL_REROLLS", "2"))
                 _rf_n = rf_reroll_count.get((lane, slot), 0)
                 _same_cat_again = (fail_info.get((lane, slot), {}).get("cat") == cat)
@@ -435,8 +458,8 @@ def run_with_selfheal(target: dt.date, *, max_rounds: int = 3,
                         f"(같은 컨셉 재렌더 아님 — 다른 클립)")
                 elif _rf_exhausted:
                     terminal.add((lane, slot))
-                    cap(f":coin: [self-heal] {slot} {lane} RF 재롤 소진/풀 고갈({cat} 반복) → 중단 "
-                        f"(빈 슬롯은 다음 배치 — 같은 결과에 제안비용 더 안 씀)")
+                    cap(f":coin: [self-heal] {slot} {lane} RF 재롤 {_rf_n}회 후 중단 — "
+                        f"{_rf_fail_root(cat)} (빈 슬롯은 다음 배치; 같은 결과에 제안비용 더 안 씀)")
                 elif cat in EXPENSIVE and not _rf_free:
                     terminal.add((lane, slot))
                     cap(f":coin: [self-heal] {slot} {lane} 비용 발생 실패 → 재렌더 중단 "
