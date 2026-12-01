@@ -3263,3 +3263,15 @@ mv04 드라이브 프로토를 PD가 프레임단위로 QC하며 per-cut i2v/gpt
 - **③ 레퍼런스 "분석했다"면 실물을 도구에 통과시켰나?** 아모르파티를 위키 보고 "EDM 트로트"라 **라벨만** 달고 실제론 뽕짝 색소폰으로 곡 생성 → PD "10번 넘게" 지적. Fix=yt-dlp 음원→librosa(136BPM·four-on-floor)+Gemini 청음(플럭신스·색소폰0)→Suno 스타일, **생성물도 역검증**. 메모리 `reference_analysis_must_be_actual_media`.
 
 부수 픽스: `still.path` footgun 근본해결(mv_still이 생성 즉시 manifest 기록+render_dirty — c05/c01b/mv04v2서 3회 수동으로 때우던 것) · 트로트/디스코 타이틀 분리(`make_disco_card`, 시티팝→synthwave 수렴과 구분) · `stage_reference` log NameError. 자동 리뷰어가 i2v 전에 c01 8.5s 페이싱을 잡아 분할(§4.11 Giri 작동). 커밋 4cf1dda, 공개예약 2026-11-30. **메타**: 이번 MV가 PD 프레임QC를 6라운드 받은 건 "생성기 나쁨"이 아니라 **공유 스캐폴딩이 이 레인(차 없는 댄스)을 위해 쓰인 적이 없어서** — 레인을 처음 열면 공유 상수의 암묵적 전제(="차가 있다")가 드러난다.
+
+## §4.16 C_gatesmother — 게이트 떡칠이 에이전트의 판단을 삼키면, 답은 "또 게이트"가 아니라 "사실을 방 안에 더 일찍 말하기" (2026-12-01, Director-리드 라운드테이블 Phase 1)
+
+**원칙:** 무언가 틀릴 때마다 하드 게이트를 하나 더 볼트온하면, 게이트들이 결국 에이전트가 했어야 할 **편집 판단을 찬탈**한다 — 그리고 두 극단 다 저품질이다: 게이트-드롭(경직된 규칙이 쓸 만한 footage를 버려 빈/누더기 슬롯)과 그 과교정인 "다 쓰기"(게이트 제거→쓰레기 발행). RF 파이프라인이 선형 핸드오프+스테이지 사이 게이트 덤불이 된 게 §4.4 전체의 누적 증상이다. 답은 **판단**이고, 판단은 사실을 *제때* 알 때만 나온다.
+
+**근본 재구성 (PD 2026-12-01, notes/director_led_roundtable_design.md):** Tier-2 게이트들(cross-outing coherence·era-mix·clip-reuse 쿨다운·render feasibility·grounding)이 계산하는 사실은 *이미* 있다 — 다만 **사후(post-hoc)에 reject/re-write로** 작동해 Writer가 "작곡→반려"를 반복한다. Writer가 raw 필드에서 **오추론**(다른 날 클립을 한 사건처럼 봉합, 저모션 컷을 사건 리드로)하면 렌더 뒤 게이트가 친다. Fix의 방향 = 같은 지식을 **방 안으로 더 일찍** 옮겨, 카메라맨이 footage 현실을 **클립 id로 못박아 발언**(프레이밍 선택으로, 금지 목록이 아니라): "다른 나들이 클립"은 *버려라*가 아니라 *비교/모음(카페 투어·그때 vs 지금)으로 프레이밍하라*는 신호다.
+
+**어떻게(Phase 1 step 1, 커밋 cfb9575):** `cameraman.footage_reality_brief()`가 이미 계산된 풀 구조를 종합해 (구조화 brief, 서술형 voice)를 낸다. producer RF singlepass가 비중복 종합 사실(era 폭·내륙/비바다 클립 — 나들이/재사용/신선도는 candidate_outings·recently_used_segments·avoid_overused에 이미 있음)만 직렬화하고, 흩어져 있던 세 힌트(나들이/신선도/구간재사용)를 **하나의 일관된 발언으로 통합**해 프롬프트에 올린다(977자, 기존 ~1200자보다 가벼움). `.md`엔 "규칙은 일반론, 브리핑은 이 풀의 구체 사실 — 함께 써라" 포인터 1줄.
+
+**경계 (의도적 예외, 갭 아님):** 이번은 **additive** — 모든 Tier-2 게이트는 backstop으로 *남는다*(게이트 demote는 다음 step, 품질 유지 증명 후). AV 레인 불변(RF-only 먼저). onetake/intraclip은 코드로 고정된 **단일 클립**이라 프레이밍 안내가 구조적으로 N/A이고 grounding은 공유 render-time chokepoint(`_ground_truth_sc`)가 이미 집행 → 라이브 멀티컷 RF propose는 singlepass 하나뿐이라 발언권이 그걸 커버. kill-switch `RF_CAMERAMAN_VOICE=0`이 정확한 레거시 복원.
+
+**교훈 총괄:** 레인이 case-by-case 교정을 반복 요구하면(§4.11은 "체커 없음"이 근본이었다) 여기선 *반대 방향*의 쌍둥이 — **체커(게이트)가 너무 많아 판단을 삼킨 것**. 둘의 공통 치료는 "사람(또는 사후 게이트)이 매번 챙김"을 **에이전트가 제때 아는 구조**로 바꾸기다: §4.11은 체커를 *추가*, 여기선 게이트의 지식을 *앞으로 이동*. 다음 step = coherence 게이트 하나를 drop→방 입력으로 demote하고 빈 슬롯 없이 compilation 프레이밍이 서는지 무료로 증명 → 그다음 Director를 명시적 최종결정자+Giri 피드백 수신자로.
