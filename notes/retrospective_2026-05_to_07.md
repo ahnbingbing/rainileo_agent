@@ -3301,7 +3301,9 @@ mv04 드라이브 프로토를 PD가 프레임단위로 QC하며 per-cut i2v/gpt
 - **② 더 비싼 게 아니라 더 싸다.** 맵이 비트의 authoritative 표현이 되니 available_videos에서 중복 비트 필드를 덜어내 **순-토큰 NEGATIVE**(라이브 풀 64k→53k). 공유 소스는 중복 제거의 기회지 비용 증가가 아니다.
 - **③ 존재는 per-clip이 아니라 상호작용 레벨까지 간다(step 2b).** step-2a E2E가 드러낸 갭: 맵이 clip *내부* 날조는 막아도, Writer가 leo-solo/공존 컷에 **없는 상호작용**("냥냥펀치·랴니 응원")을 cross-cut 서사로 지어냈다(Giri가 4/10으로 잡아 스킵). PD: **`both`(두 펫 한 프레임)는 필요조건이지 충분조건이 아니다** — 상호작용은 그 컷 beats에 *관측됐을 때만* 존재한다. `_interaction_verdict`가 both 컷마다 "상호작용 관측됨(단서)" vs "공존일 뿐"을 보수적으로(불확실=공존, under-claim이 안전) 판정해 맵에 붙이고, Writer는 공존 컷에서 상호작용을 못 짓는다(실풀 34 both 중 관측 6·공존 28). ★메타 = "존재맵"을 만들 때 "clip이 있나"에서 멈추지 말고 "그 펫이 그 컷에 있나·그 상호작용이 관측됐나"까지 같은 존재 규칙을 밀어라. killsw RF_EXISTENCE_MAP=0.
 
-**미완(다음):** Director가 그 맵 *위에서* framing을 리드(step 2의 "리더십" 축) + Giri 피드백을 Director가 수신해 팀 학습을 리드(step 3 말미). 그리고 라이브 before/after(지금 두 E2E는 서로 다른 컨셉이라 통제 비교 아님).
+- **④ 존재 바인딩의 마지막 결 = 제목의 펫별 동작동사(step 2 리더십 E2E 잔여).** Director-리드 E2E가 제목을 정직한 아크로 뽑은 뒤, 펫별 동작 나열("레오는 긁고 랴니는 흔들고")에서 랴니 동사를 날조했다 — 랴니는 장난감 옆에서 쉴 뿐 흔드는 동작이 없었다. Giri의 TITLE-CLAIMS-AN-ACTION 룰(reviewer.py)이 5/10으로 잡고 stub 가드가 공개 거부(junk 0)했지만, 생성기는 바르게 짓는 대신 리롤을 churn했다. Fix = **제목이 펫에게 동작을 붙이면 그 동사는 그 펫의 `observed_motion` 비트에 실재해야** 한다(쉬는 펫은 상태로, 대칭 맞추려 없는 동작 채우기 금지) — **step-2b 공존 바인딩의 제목-동작 쌍둥이**("두 펫 한 프레임 ≠ 상호작용 허가증" → "회차에 있는 펫 ≠ 동작 허가증"). 활성 RF 경로에 배선(realfootage_concept.md + director_realfootage_lead.md). ★**change-impact 메타 = "활성 파일"을 확인하고 고쳐라, 상수명을 믿지 마라.** 처음에 `writer_realfootage.md`를 고쳤는데, producer.py:1186이 real_footage를 `_propose_realfootage_singlepass`로 **단락**시켜 실제 활성 프롬프트는 **`realfootage_concept.md`**였다(상수 `WRITER_REALFOOTAGE_PROMPT`·`REALFOOTAGE_SINGLEPASS_PROMPT`의 이름이 실체와 어긋남 — 후자는 concept 파일을 가리킨다). 활성 경로가 읽는 파일을 확정 안 했으면 프롬프트 수정이 조용한 no-op로 stranded될 뻔했다(§4.5 crontab·§4.17 창 blind와 같은 '조용한 no-op' 가족). 프롬프트/설정 수정의 1단계는 "활성 코드가 *정말* 이 파일을 읽나?" 확인이다.
+
+**미완(다음):** 라이브 before/after로 ④ 바인딩의 실효 확인(다음 private-first 배치 — 유료 E2E 반복 안 함). Giri 피드백을 Director가 수신해 팀 학습을 리드(step 3 말미)는 여전히 미착수.
 
 ## §4.17 C_recentwindowblind — "최근 N개만 스캔"하는 창은 커버리지를 조용히 자르고 "할 일 없음"으로 위장한다 (2026-12-01, 댓글봇)
 
