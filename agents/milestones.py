@@ -170,6 +170,16 @@ def milestones_block(con: sqlite3.Connection, episode_asset_ids: list[str] | Non
     Cameraman front source so the Writer claims '첫' only when grounded."""
     ms = list_milestones(con)
     if not ms:
+        # Lazy build on first use (free — reads existing tags). A periodic/nightly refresh (geo
+        # pattern) picks up new clips later; milestones are historical EARLIESTS so they rarely
+        # change once set. RF_MILESTONES_LAZY_BACKFILL=0 disables the on-empty build.
+        if os.getenv("RF_MILESTONES_LAZY_BACKFILL", "1") != "0":
+            try:
+                backfill(con)
+                ms = list_milestones(con)
+            except Exception:
+                ms = []
+    if not ms:
         return ""
     ep = set(episode_asset_ids or [])
     lines = ["## 🥇 검증된 '첫' 마일스톤 (우리 기록상 최초 — 이게 진실이다):"]

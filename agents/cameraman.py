@@ -3675,6 +3675,85 @@ def _rf_caption_reconcile(work_dir: Path, manifests: dict, anim_dir: Path,
         progress_cb(f":handshake: VLM⇄작가 캡션 합의 — {n}개 줄 작가 권한으로 되돌림/조정")
 
 
+_PET_NAME_TOKENS = {
+    "leo":   ("레오", "Leo", "leo"),
+    "ryani": ("랴니", "라니", "Ryani", "ryani"),
+}
+
+
+def _rf_pet_name_presence_fix(manifests: dict, progress_cb=None, dry_run: bool = False) -> None:
+    """Deterministic pet-NAME presence correction (PD 2026-12-01). A caption must not NAME a pet
+    the cut's clip doesn't contain — the front existence-map `who` binding + the VLM grounding gate
+    catch most, but a secondary-pet mention slips the gate's sparse sample (e.g. a Leo-solo cut
+    captioned '랴니가 응원'). Using the AUTHORITATIVE per-cut subjects from the multi-frame grounder
+    (_grounding[tag].subjects, which the code already treats as superseding the 2-frame check),
+    swap an absent pet's NAME to the present one — but ONLY on an unambiguous SOLO cut (exactly one
+    grounded pet). Both-pet / unknown cuts are left alone, so we never erase a present-but-missed
+    pet (the known 'smaller pet re-erasure' trap). RF_PET_NAME_FIX=0 reverts."""
+    import os as _os
+    import re as _re
+    if dry_run or _os.getenv("RF_PET_NAME_FIX", "1") == "0":
+        return
+    grounding = manifests.get("_grounding") or {}
+    if not grounding:
+        return
+    cap_path = Path(manifests.get("captions") or "")
+    if not cap_path.exists():
+        return
+    try:
+        cap = json.loads(cap_path.read_text(encoding="utf-8"))
+    except Exception:
+        return
+
+    def _swap(text: str, present: str, absent: str) -> "tuple[str, int]":
+        if not text:
+            return text, 0
+        canon_name = _PET_NAME_TOKENS[present][0]
+        n = 0
+        for tok in _PET_NAME_TOKENS[absent]:
+            if tok.isascii():  # EN — word-boundary, case-insensitive
+                new, k = _re.subn(rf"\b{_re.escape(tok)}\b", _PET_NAME_TOKENS[present][1],
+                                  text, flags=_re.IGNORECASE)
+            else:              # KO — direct
+                k = text.count(tok)
+                new = text.replace(tok, canon_name)
+            text = new
+            n += k
+        return text, n
+
+    fixed = 0
+    for tag, g in grounding.items():
+        subs = [s for s in (g.get("subjects") or []) if s in ("leo", "ryani")]
+        if len(subs) != 1:
+            continue  # SOLO only — unambiguous; never touch both-pet/unknown
+        present = subs[0]
+        absent = "ryani" if present == "leo" else "leo"
+        entry = cap.get(tag)
+        if not isinstance(entry, dict):
+            continue
+        scenes = entry.get("scenes")
+        targets = scenes if isinstance(scenes, list) else [entry]
+        for sc in targets:
+            if not isinstance(sc, dict):
+                continue
+            for k in ("ko", "en"):
+                if sc.get(k):
+                    new, n = _swap(str(sc[k]), present, absent)
+                    if n:
+                        sc[k] = new
+                        fixed += n
+    if fixed:
+        try:
+            cap_path.write_text(json.dumps(cap, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception as e:
+            log.warning("pet-name presence fix write failed: %s", e)
+            return
+        log.info("rf pet-name presence fix: %d name(s) swapped to the present solo pet", fixed)
+        if progress_cb:
+            progress_cb(f":name_badge: 펫 이름 교정 — 솔로 컷의 없는 펫 호명 {fixed}건을 "
+                        "실제 있는 펫으로 교정")
+
+
 def _rf_caption_grounding_gate(work_dir: Path, manifests: dict, anim_dir: Path,
                                progress_cb=None, dry_run: bool = False) -> None:
     """PD 2026-06-13: real_footage caption GROUNDING gate (verify, don't blind-rewrite).
@@ -7556,6 +7635,13 @@ def run_real_footage_pipeline(manifests: dict, work_dir: Path,
                                            progress_cb=progress_cb, dry_run=dry_run)
         except Exception as ex:
             log.warning("grounding gate skipped: %s", ex)
+        # Deterministic backstop (PD 2026-12-01): swap an absent pet's NAME to the present one on
+        # SOLO cuts, using the authoritative multi-frame subjects — closes the secondary-pet leak
+        # the VLM gate's sparse sample misses (e.g. a Leo-solo cut captioned '랴니').
+        try:
+            _rf_pet_name_presence_fix(manifests, progress_cb=progress_cb, dry_run=dry_run)
+        except Exception as ex:
+            log.warning("pet-name presence fix skipped: %s", ex)
         # PD 2026-06-15: the missing wit stage — sharpen the grounded captions into 말맛
         # (RF singlepass otherwise skips AV's Caption-Agent/Polisher → flat 묘사체).
         try:
