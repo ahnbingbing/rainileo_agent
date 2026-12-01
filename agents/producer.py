@@ -4326,15 +4326,29 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
          for v in (avail_videos + _arch_field)
          if isinstance(v.get("dur"), (int, float)) and v.get("dur") >= _LONG_MIN),
         key=lambda v: -(v.get("dur") or 0))[:12]
-    # PD 2026-12-01 (Director-led roundtable, Phase 1): the Cameraman speaks the footage
-    # reality — outings / era span / reuse cooldown / render feasibility / grounding — as
-    # FACTS up front (not a post-hoc gate drop). Structured `cameraman_brief` goes into the
-    # room; the narrated `_cam_voice` is appended to the prompt below, consolidating the
-    # scattered outing/freshness/reuse hints into one coherent voice. RF_CAMERAMAN_VOICE=0
-    # reverts to those legacy hints. notes/director_led_roundtable_design.md.
+    # PD 2026-12-01 (Director-led roundtable): the Cameraman is the FRONT, shared source of
+    # footage truth. Two layers, both kill-switchable:
+    #  · step 2 — EXISTENCE MAP (RF_EXISTENCE_MAP, default on): the beat-level "무엇이 실존
+    #    하는가" the Writer composes FROM (clip + observed VLM beats). PD's correction of the
+    #    step-1 voice ("앞단으로 나와 있는지 없는지를 말하고, Writer가 같은 소스를 참조").
+    #  · step 1 — footage-reality VOICE (RF_CAMERAMAN_VOICE): outings/era/reuse/feasibility/
+    #    grounding as composition framing. The existence map SUPERSEDES it (it embeds the same
+    #    facts as its header) — the voice is the fallback when the map is off.
+    # notes/director_led_roundtable_design.md.
     _cam_voice = ""
     _cam_brief: dict = {}
-    if os.getenv("RF_CAMERAMAN_VOICE", "1") != "0":
+    _cam_is_map = False  # existence map → prepend as FRONT authority; step-1 voice → append
+    if os.getenv("RF_EXISTENCE_MAP", "1") != "0":
+        try:
+            from agents.cameraman import footage_existence_map
+            _map_struct, _cam_voice = footage_existence_map(
+                avail_videos, _arch_field, _outings, _reuse_segs, _avoid_overused)
+            _cam_brief = (_map_struct or {}).get("header") or {}
+            _cam_is_map = bool(_cam_voice)
+        except Exception as e:
+            log.warning("cameraman existence map failed (falling back to step-1 voice): %s", e)
+            _cam_voice = ""
+    if not _cam_voice and os.getenv("RF_CAMERAMAN_VOICE", "1") != "0":
         try:
             from agents.cameraman import footage_reality_brief
             _cam_brief, _cam_voice = footage_reality_brief(
@@ -4407,7 +4421,31 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
         # trim_start; overlapping reuse is rejected post-write (동일 구간 반복 방지).
         "recently_used_segments": _reuse_segs,
     }
+    # PD 2026-12-01: when the EXISTENCE MAP is on, the per-clip VLM BEATS it carries would be a
+    # verbatim duplicate of the same fields inside available_videos — ~17k redundant tokens. The
+    # map is now the authoritative "what each clip shows", so SLIM those beat fields out of the
+    # pool JSON (keep sc + the mechanical fields the Writer needs: asset_id/dur/trim/loc/comp/
+    # motion/outing/both/era). Net token-neutral (shift, not add); render path is unaffected
+    # (it looks clips up by asset_id, not from this prompt text).
+    if _cam_is_map:
+        _MAP_BEATS = ("micro_behaviors", "pet_intent", "observed_motion", "looking_at",
+                      "content_desc", "content_desc_source", "contextual_props",
+                      "activity_notes", "location_specific")
+        for _k in ("available_videos", "archive_videos"):
+            _lst = rf_context.get(_k)
+            if isinstance(_lst, list):
+                rf_context[_k] = [{kk: vv for kk, vv in v.items() if kk not in _MAP_BEATS}
+                                  if isinstance(v, dict) else v for v in _lst]
     user = json.dumps(rf_context, ensure_ascii=False, default=str)
+    # PD 2026-12-01: the EXISTENCE MAP stands at the FRONT (앞단) — the Writer reads "무엇이
+    # 실존하는가" BEFORE the mechanical pool, and composes FROM it. Prepend, then consume
+    # _cam_voice so the step-1-fallback append below doesn't double-inject. (When the map is
+    # off, _cam_is_map is False and the step-1 voice appends at its original spot below.)
+    if _cam_is_map and _cam_voice:
+        user = (_cam_voice +
+                "\n\n## 아래는 자산 풀/컨텍스트(JSON) — asset_id·길이·trim·comp 등 기계값. "
+                "'무엇이 실존하는가'는 위 존재맵이 ground truth다:\n" + user)
+        _cam_voice = ""
     # PD 2026-06-06: feed the showrunner directive (rolling ~1-month season plan
     # + what already aired across BOTH lanes) so the writer BUILDS the unified
     # arc. NOTE: arc is a POST-UPLOAD concern — arc.py functions no-op while

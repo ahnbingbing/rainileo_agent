@@ -3177,6 +3177,93 @@ def footage_reality_brief(
     return brief, voice
 
 
+def _existence_beats(v: dict) -> list:
+    """The VLM-observed MOMENTS that actually exist in one clip — the atoms the Writer may
+    compose from. Distilled from the grounding fields already on each pool clip (observed_
+    motion / micro_behaviors / pet_intent / looking_at / content_desc / props). Kept concise
+    (these also appear verbatim in available_videos; the map's job is to make EXISTENCE the
+    front authority, not to re-dump prose)."""
+    beats: list = []
+    cd = (v.get("content_desc") or "").strip()
+    if cd:
+        beats.append(cd[:80])
+    om = (v.get("observed_motion") or "").strip()
+    if om:
+        beats.append(f"동작:{om[:70]}")
+    mb = v.get("micro_behaviors")
+    if isinstance(mb, list) and mb:
+        beats.append("미세:" + "·".join(str(x)[:24] for x in mb[:3]))
+    elif isinstance(mb, str) and mb.strip():
+        beats.append("미세:" + mb.strip()[:60])
+    pi = (v.get("pet_intent") or "").strip()
+    if pi:
+        beats.append(f"의도:{pi[:30]}")
+    la = (v.get("looking_at") or "").strip()
+    if la:
+        beats.append(f"시선:{la[:24]}")
+    props = v.get("contextual_props")
+    if isinstance(props, list) and props:
+        beats.append("소품:" + "·".join(str(x)[:18] for x in props[:3]))
+    elif isinstance(props, str) and props.strip():
+        beats.append("소품:" + props.strip()[:40])
+    return beats
+
+
+def footage_existence_map(
+    avail_videos: list,
+    archive_videos: list,
+    outings: list,
+    reuse_segs: dict,
+    avoid_overused: dict,
+) -> "tuple[dict, str]":
+    """The Cameraman's FRONT, SHARED source of truth — the EXISTENCE MAP (PD 2026-12-01,
+    Director-led roundtable, step 2). PD's correction of step 1: a one-shot advisory voice is
+    still a linear hand-off; what the Cameraman OWNS is EXISTENCE — "있는지 없는지" — and that
+    must stand at the FRONT, shared, so the Writer composes FROM it (not written-then-checked).
+
+    The map is beat-level: per clip, the VLM-grounded MOMENTS that actually exist (clip +
+    observed_motion / micro_behaviors / pet_intent / looking_at / content_desc / props). The
+    Writer and Director reference the SAME map; a beat not in the map does not exist, so there
+    is nothing to drop afterward. The pool-framing facts (outings / era / reuse / feasibility /
+    grounding) ride along as the map's HEADER, reusing footage_reality_brief — one coherent
+    front voice, superseding the step-1 standalone voice.
+
+    Returns (map_struct, map_text). map_struct feeds Giri / future Director-on-map framing;
+    map_text is the front block. Kill-switch RF_EXISTENCE_MAP=0 falls back to the step-1 voice.
+    """
+    brief, header = footage_reality_brief(avail_videos, archive_videos, outings,
+                                          reuse_segs, avoid_overused)
+    pool = [v for v in (avail_videos or []) if isinstance(v, dict)]
+    arch = [v for v in (archive_videos or []) if isinstance(v, dict)]
+    seen: set = set()
+    records: list = []
+    for v in pool + arch:
+        vid = v.get("id")
+        if not vid or vid in seen:
+            continue
+        seen.add(vid)
+        ya = v.get("years_ago")
+        era = ("지금" if ya in (0, None) else f"{ya}년전")
+        who = v.get("sub") or ("both" if v.get("both") else "")
+        where = v.get("loc") or ""
+        rec = {"id": vid, "outing": f"{(v.get('date') or '')[:10]}@{where or '?'}",
+               "era": era, "who": who, "beats": _existence_beats(v)}
+        records.append(rec)
+    map_struct = {"clips": records, "header": brief}
+
+    lines = [header, "",
+             "## 📍 존재맵 (EXISTENCE MAP) — 이 회차의 ground truth. 아래 클립별 '실존 순간'만이 "
+             "쓸 수 있는 재료다: 모든 캡션·비트는 그 컷 클립의 beats에 **실제로 있는 순간**이어야 하고, "
+             "맵에 없는 동작·펫·순간·소품은 **존재하지 않으므로 지어내지 마라**. (asset_id·길이·trim 등 "
+             "기계값은 available_videos에서, '무엇이 실존하는가'는 이 맵에서.)"]
+    for r in records:
+        bt = " · ".join(r["beats"]) if r["beats"] else "(세부 비트 없음 — sc 참조)"
+        tag = f"[{r['era']}·{r['who']}]" if r["who"] else f"[{r['era']}]"
+        lines.append(f"- {r['id']} {tag} {r['outing']}: {bt}")
+    map_text = "\n".join(lines)
+    return map_struct, map_text
+
+
 def _rf_action_grounded_captions(work_dir: Path, manifests: dict, anim_dir: Path,
                                  progress_cb=None, dry_run: bool = False) -> None:
     """PD 2026-07-06 (Layer 2 — upstream): write RF captions FROM the clip's observed
