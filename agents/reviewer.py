@@ -1455,6 +1455,82 @@ def _geo_ocean_claim_gate(concept: dict | None, report: dict) -> None:
              report.get("판정"), report.get("점수"))
 
 
+def _milestone_first_gate(concept: dict | None, report: dict) -> None:
+    """Deterministic '첫' (first-ever) verification cap (PD 2026-12-01). "첫/처음/최초 <경험>"
+    is a fact claim we almost never can verify by eye, so it used to be an unverifiable
+    superlative the prompt weakly discouraged (and it leaked — e.g. '레오 첫 낙엽 냄새'). We now
+    GROUND it: agents/milestones keeps the earliest clip per (pet, experience) WE have on record
+    (OUR record is the truth). A '첫 <exp>' claim is legitimate ONLY when a milestone exists for
+    that pet+experience AND this episode uses that milestone clip; otherwise it's an over-claim →
+    cap ≤6, 수정 필요 ('첫' 빼고 시기/행동으로). Weather '첫눈' and canon firsts (합류/입양 첫날)
+    are exempt (verifiable independently). RF-scoped. GIRI_MILESTONE_FIRST_GATE=0 reverts."""
+    if not concept or (concept.get("render_style") or "") != "real_footage":
+        return
+    if os.getenv("GIRI_MILESTONE_FIRST_GATE", "1") == "0":
+        return
+    cuts = concept.get("cuts") or []
+    title = str(concept.get("title") or "")
+
+    def _cut_text(c: dict) -> str:
+        blob = [title]
+        for sc in (c.get("captions") or []):
+            if isinstance(sc, dict):
+                blob.append(str(sc.get("ko", "")) + " " + str(sc.get("en", "")))
+            else:
+                blob.append(str(sc))
+        for k in ("ko", "en", "caption"):
+            if c.get(k):
+                blob.append(str(c[k]))
+        return " ".join(blob)
+
+    full_blob = title + " " + " ".join(_cut_text(c) for c in cuts)
+    try:
+        from agents import milestones as _M
+        claims = _M.first_claims(full_blob)
+    except Exception:
+        return
+    if not claims:
+        return
+    aids = [c.get("asset_id") or c.get("secondary_asset_id") for c in cuts
+            if (c.get("asset_id") or c.get("secondary_asset_id"))]
+    # which pet(s) does the episode name? (fall back to subjects, then both)
+    pets = []
+    low = full_blob.lower()
+    if "레오" in full_blob or "leo" in low:
+        pets.append("leo")
+    if "랴니" in full_blob or "ryani" in low or "라니" in full_blob:
+        pets.append("ryani")
+    if not pets:
+        pets = [s for s in (concept.get("subjects") or []) if s in ("leo", "ryani")] or ["leo", "ryani"]
+    try:
+        con = sqlite3.connect(str(ROOT / "data" / "agent.db"))
+        try:
+            ungrounded = [exp for exp in claims
+                          if not any(_M.claim_is_grounded(con, p, exp, aids) for p in pets)]
+        finally:
+            con.close()
+    except Exception as e:
+        log.warning("milestone-first gate DB read failed: %s", e)
+        return
+    if not ungrounded:
+        return
+    labels = "/".join(_M.TAXONOMY.get(e, {}).get("ko", e) for e in ungrounded)
+    try:
+        report["점수"] = min(int(report.get("점수", 10) or 10), 6)
+    except Exception:
+        report["점수"] = 6
+    if report.get("판정", "") in ("업로드", "즉시 업로드", "소폭 수정 후 업로드", ""):
+        report["판정"] = "수정 필요"
+    report["최종_결정"] = report.get("판정", "수정 필요")
+    note = (f"검증 안 된 '첫' 주장(첫 {labels}) — 우리 기록상 최초가 아니거나 이 회차가 그 "
+            f"마일스톤 클립을 안 쓴다. '첫' 빼고 시기/행동으로 바꿔라(모르면 처음이라 단정 금지).")
+    _prev = report.get("가장_큰_문제", "") or ""
+    report["가장_큰_문제"] = note if (not _prev or "없" in _prev[:6]) else f"{note} / {_prev}"
+    report["_milestone_first_override"] = note
+    log.info("milestone-first gate FIRED: ungrounded 첫 %s → 판정=%s 점수=%s",
+             labels, report.get("판정"), report.get("점수"))
+
+
 def _pd_groundtruth_block(concept: dict | None) -> str:
     """PD per-clip ground-truth → Giri (PD 2026-06-23).
 
@@ -2319,6 +2395,14 @@ def review(video: Path, storyboard: list[dict] | None = None,
         _geo_ocean_claim_gate(concept, report)
     except Exception as e:
         log.warning("Geo-ocean-claim gate failed: %s", e)
+
+    # Milestone '첫' grounding (PD 2026-12-01): a "첫 <경험>" claim is verified ONLY when our
+    # milestone ledger holds that pet+experience AND this episode uses that clip — else it's an
+    # unverifiable over-claim (the recurring '첫 낙엽/첫 수영'). Weather 첫눈 / canon 첫날 exempt.
+    try:
+        _milestone_first_gate(concept, report)
+    except Exception as e:
+        log.warning("Milestone-first gate failed: %s", e)
 
     # Off-brand grandiose register (PD 2026-07-05): "웅장" 류 pompous diction over everyday
     # footage — Giri rubber-stamped it. Deterministic register gate (like 도사체), RF-scoped;

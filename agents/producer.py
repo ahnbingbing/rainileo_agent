@@ -4356,6 +4356,17 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
         except Exception as e:
             log.warning("cameraman voice brief failed (falling back to legacy hints): %s", e)
             _cam_voice = ""
+    # PD 2026-12-01: verified "첫" milestones — so the Writer can claim "첫 눈/첫 드라이브" ONLY
+    # when this pool holds that milestone clip (our record is the truth), not as an unverifiable
+    # superlative. Front-source fact alongside the existence map. RF_MILESTONES=0 disables.
+    if _cam_voice and os.getenv("RF_MILESTONES", "1") != "0":
+        try:
+            from agents import milestones as _ms
+            _mblock = _ms.milestones_block(_db())
+            if _mblock:
+                _cam_voice = _cam_voice + "\n\n" + _mblock
+        except Exception as e:
+            log.warning("milestones block inject failed: %s", e)
     # Serialize only the NON-redundant synthesized facts into the prompt — outings / reuse /
     # freshness / per-clip motion already live in candidate_outings / recently_used_segments /
     # avoid_overused_setups / available_videos; the narrated voice carries the composition
