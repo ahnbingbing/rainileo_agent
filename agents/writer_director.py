@@ -47,6 +47,7 @@ WRITER_CRITIQUE_PROMPT = PROMPTS_DIR / "writer_critique.md"
 WRITER_REVISE_PROMPT = PROMPTS_DIR / "writer_revise.md"
 DIRECTOR_SHOTS_PROMPT = PROMPTS_DIR / "director_shots.md"
 RF_DIRECTOR_PROMPT = PROMPTS_DIR / "director_realfootage.md"
+RF_DIRECTOR_LEAD_PROMPT = PROMPTS_DIR / "director_realfootage_lead.md"
 CONTE_CUESHEET_PROMPT = PROMPTS_DIR / "conte_cuesheet.md"
 CAPTION_AGENT_PROMPT = PROMPTS_DIR / "caption_agent.md"
 CAMERAMAN_VALIDATOR_PROMPT = PROMPTS_DIR / "cameraman_validator.md"
@@ -861,6 +862,42 @@ def run_director(story_concepts: list[dict], context: dict,
 # ──────────────────────────────────────────────────────────────────────
 # Public entry
 # ──────────────────────────────────────────────────────────────────────
+def run_rf_director_lead(existence_map: str, directive: str = "", *,
+                         progress_cb=None) -> dict | None:
+    """RF Director LEADS the room from the existence map (PD 2026-12-01, step 2 leadership axis).
+    Runs BEFORE the Writer: reads the Cameraman's front existence map (what each clip shows + who +
+    outing + era + interaction/첫 facts) and returns a FRAMING decision {central_arc, title_direction,
+    cut1_hook, coherence, era_labeling, tone, cut_budget, notes_to_writer} per
+    agents/prompts/director_realfootage_lead.md. The Writer then composes UNDER this lead — fixing
+    the recurring hook-buried / title-over-promise / un-labelled-era defects at the framing layer.
+
+    Best-effort: any failure returns None and the caller falls back to the plain single-pass (no
+    regression). Caller gates on RF_DIRECTOR_LEAD."""
+    try:
+        system = _pl.load(RF_DIRECTOR_LEAD_PROMPT)
+        user = ("## 존재맵 (EXISTENCE MAP) — 이 풀에 실제로 있는 것. 여기 있는 beats만으로 "
+                "framing을 정하라:\n" + (existence_map or "(no map)"))
+        if directive:
+            user += ("\n\n## 이 회차 디렉티브 (있으면 반영):\n" + str(directive)[:1500])
+        user += "\n\nframing decision JSON 하나만 출력하라."
+        out_text = _call_anthropic(
+            system, user, model=DIRECTOR_MODEL,
+            max_tokens=int(os.getenv("RF_DIRECTOR_LEAD_MAX_TOKENS", "1500")))
+        fr = _parse_json_loose(out_text)
+        if isinstance(fr, list) and fr:
+            fr = fr[0]
+        if not (isinstance(fr, dict) and (fr.get("central_arc") or fr.get("cut1_hook"))):
+            log.warning("run_rf_director_lead: framing missing core fields → fallback")
+            return None
+        if progress_cb:
+            progress_cb(f":clapper: RF Director 리드 — cut1훅 '{str(fr.get('cut1_hook') or '')[:34]}' "
+                        f"· {fr.get('coherence') or '?'}")
+        return fr
+    except Exception as e:
+        log.warning("run_rf_director_lead failed (fallback to plain single-pass): %s", e)
+        return None
+
+
 def run_rf_director(concept: dict, grounded_cards: str, *,
                     progress_cb=None) -> dict | None:
     """RF edit-direction sidecar (footage-aware redesign, B1). Unlike run_director (AV

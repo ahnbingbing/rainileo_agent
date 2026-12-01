@@ -4367,6 +4367,35 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
                 _cam_voice = _cam_voice + "\n\n" + _mblock
         except Exception as e:
             log.warning("milestones block inject failed: %s", e)
+    # PD 2026-12-01 (step 2 leadership): the Director LEADS from the SAME existence map — makes the
+    # framing call (central arc, cut1=the title's hook, honest title, coherence, era-labelling)
+    # BEFORE the Writer composes, fixing the hook-buried / title-over-promise / un-labelled-era
+    # defects at the framing layer. Computed ONCE per propose (cached in context across the Giri
+    # retry loop so it's not re-paid each attempt); injected as an authoritative lead the Writer
+    # composes under. RF_DIRECTOR_LEAD=0 reverts to no lead.
+    if _cam_voice and os.getenv("RF_DIRECTOR_LEAD", "1") != "0":
+        _framing = context.get("rf_director_framing")
+        if _framing is None:
+            try:
+                from agents.writer_director import run_rf_director_lead
+                _framing = run_rf_director_lead(
+                    _cam_voice, str(context.get("arc_directive") or _rf_directive or ""),
+                    progress_cb=progress_cb) or {}
+            except Exception as e:
+                log.warning("RF director lead failed: %s", e)
+                _framing = {}
+            context["rf_director_framing"] = _framing
+        if _framing:
+            _lead = ["## 🎬 감독 리드(framing) — 아래는 감독이 존재맵 위에서 정한 이 회차의 방향이다. "
+                     "작가는 이 framing 아래서 작곡하라(존재맵 사실은 그대로 지키되, 어떻게 엮을지는 이 결정이 상위다):"]
+            for k, lbl in (("central_arc", "중심 아크"), ("title_direction", "제목 방향(제목=아크)"),
+                           ("cut1_hook", "cut1 훅(제목의 사건을 앞세워라 — 회고/정적 오프닝 금지)"),
+                           ("coherence", "응집 프레이밍"), ("era_labeling", "시점 라벨"),
+                           ("tone", "톤"), ("cut_budget", "컷 수"), ("notes_to_writer", "감독 노트")):
+                _v = _framing.get(k)
+                if _v not in (None, "", "none", []):
+                    _lead.append(f"- {lbl}: {_v}")
+            _cam_voice = _cam_voice + "\n\n" + "\n".join(_lead)
     # Serialize only the NON-redundant synthesized facts into the prompt — outings / reuse /
     # freshness / per-clip motion already live in candidate_outings / recently_used_segments /
     # avoid_overused_setups / available_videos; the narrated voice carries the composition
