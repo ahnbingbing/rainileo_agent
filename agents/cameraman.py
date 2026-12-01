@@ -2816,6 +2816,28 @@ def _rf_cross_cut_coherence_gate(manifests: dict, anim_dir: Path,
     drop = set(_decide_incoherent_drops(info))
     if not drop:
         return
+    # PD 2026-12-01 (Director-led roundtable, Phase 1 step 3): DEMOTE this gate from a
+    # render-time DROP to a SPOKEN FACT. Dropping cross-outing cuts is the "gate-drop"
+    # failure pole — it guts episodes into sub-floor stubs (the viability guard below was
+    # itself a 2026-09-22 band-aid for exactly this gutting). The room now decides framing
+    # at propose time: the Cameraman voice (footage_reality_brief) tells the Writer that
+    # different outings → a compilation/비교, not a fake single event. And Giri stays as the
+    # backstop — reviewer.py caps an UNFRAMED incoherent stitch ("무관 클립 나열" ≤6) →
+    # re-propose. So here we SPEAK the fact (log + progress) and KEEP the cuts; we no longer
+    # gut. RF_COHERENCE_GATE_DEMOTE=0 restores the legacy drop. notes/director_led_roundtable_design.md.
+    if os.getenv("RF_COHERENCE_GATE_DEMOTE", "1") != "0":
+        _byd = {i["tag"]: i for i in info}
+        _facts = [f"{t}({(_byd.get(t) or {}).get('date')}/"
+                  f"{(_byd.get(t) or {}).get('activity') or '?'})" for t in sorted(drop)]
+        log.info("rf coherence gate [DEMOTED→fact]: cross-outing cut(s) %s KEPT — room frames "
+                 "the mix (compilation/비교); Giri judges the final. (legacy drop: "
+                 "RF_COHERENCE_GATE_DEMOTE=0)", ", ".join(_facts))
+        if progress_cb:
+            progress_cb(":speaking_head_in_silhouette: 컷간 일관성(발언): 다른 outing 컷 "
+                        f"{', '.join(sorted(drop))} — 드롭 대신 유지(방이 compilation 프레이밍, "
+                        "Giri 최종 판단)")
+        return
+    # --- legacy DROP path (RF_COHERENCE_GATE_DEMOTE=0) ---
     # VIABILITY GUARD (PD 2026-09-22): the recurring 15.9s "gutted stub" that the RF upload
     # floor rejects is this gate over-dropping — a themed_compilation cast from several outings
     # gets nuked to a single surviving cut (body ~11.9s + ~4s bumpers = 15.9s < 16s floor) →
