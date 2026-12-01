@@ -1331,6 +1331,19 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   (b)내 하드코딩 제목이 클립과 모순(여름'밤'인데 아침·'랴니 발라당'인데 레오)→Giri가 정확히 반려 = 손큐레이션도
   **시간/포즈 안 박은 중립 제목**이라야 안전(캡션 arc는 생성기가 프레임서 씀). cf C16(footage 게이트 탄생),
   C18(재시도 예산).
+- **C_photofetchasym. 자산-해결 수정은 형제 경로 전부에 적용하라 — 비디오만 고치고 사진을 빼먹으면 era-mix가 조용히 gutting된다(12/1)** —
+  PD "하루 하나만 올라가고 퀄리티 왜 이래 + Anthropic 자동충전". 근본=era-mix 추억편의 **사진 컷(제목의 훅 앵커)이
+  VM 렌더서 드롭** → 에피소드가 생존한 비디오 1컷으로 붕괴 → 제목이 거짓("랴니 도넛 장난감"이 레오 카페 솔로로
+  렌더) → Giri가 정확히 반려 → 슬롯 빔 → self-heal 6×(Opus Writer 3-pass+Director+Seedance) 재시도로 **아무것도
+  안 올리며 토큰만 태움**(= 자동충전 체감). VM은 Mac 절대경로(`/Users/...`)를 저장하고 바이트는 GCS 미러에 있다 —
+  비디오 trim 경로는 이미 (a)`gcs.local_path`로 foreign-host 경로를 이 VM으로 re-root (b)GCS fetch를 **source_uuid로
+  게이팅하지 않음**(게이팅이 GCS-available을 unavailable로 떨궈 RF-lane을 gutting한 그 근본, 수개월 전 비디오서 수정).
+  두 사진 prerender(photo_kb/photo_i2v)가 그 두 반쪽을 **다 빠뜨려** 사진을 드롭했다. Fix(28f1d84)=두 반쪽을
+  `_resolve_source_on_this_host`로 묶어 사진에도 적용(AV 사진 prep은 이미 _ensure_local 무조건 호출 → 무관). ★교훈 2겹:
+  ①**가용성/fetch 수정은 한 자산종류에 하면 형제 종류(사진↔비디오)에도 동형으로 번져야 한다** — 한쪽만 고치면 그 격차가
+  정확히 가장 리치한 컨텐츠(추억 사진+현재 영상 믹스)를 조용히 죽인다. ②**내 1차 오진 교훈: "GCS 미러가 비었다"로
+  단정하고 20k 재다운로드를 지를 뻔했으나, 스모크(todo=0)+blob 존재확인이 미러는 멀쩡함을 증명** — 증상("사진이 VM에
+  없음")을 원인("미러 누락")으로 점프하지 말고 fetch 경로를 끝까지 따라가라. cf C19/C21(gutting 계보), [[mac_vm_asset_sync]].
 - **C20. 결정론 게이트는 마지막 mutation 뒤에 있어야 한다 — 프레임-블라인드 VLM이 이름을 다시 넣는다(8/1)** —
   RF0800이 2024-12(레오 출생 2025-09 이전) 카페 고양이 클립을 "레오"로 캡션(할루시네이션 재발, cf 카페편 "2024 신참
   레오"). 근본: 개념단계 시점게이트(`_rf_temporal_coherence`, gate E/F, exists_from)는 이미 있었지만 **render-time
