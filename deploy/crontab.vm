@@ -81,8 +81,8 @@ LAUNCH_LEAD_DAYS=2
 # COMMENT_AGENT_AUTOPOST_SAFE=1 in /etc/rianileo/deploy.env — remove it and nothing posts (every
 # comment just queues to Slack for manual handling); the --slack digest still runs. See
 # notes/comment_agent_spec.md.
-30 11 * * *   $J -m agents.comment_agent --post --slack --max-videos 30 >> $LOG/cron.comment.log 2>&1
-30 20 * * *   $J -m agents.comment_agent --post --slack --max-videos 30 >> $LOG/cron.comment.log 2>&1
+30 11 * * *   $J -m agents.comment_agent --post --slack >> $LOG/cron.comment.log 2>&1
+30 20 * * *   $J -m agents.comment_agent --post --slack >> $LOG/cron.comment.log 2>&1
 
 # ── weekly / multi-day ───────────────────────────────────────────
 0  10 * * 1   $J -m agents.bandit --collect --slack              >> $LOG/cron.bandit_report.log 2>&1   # Mon

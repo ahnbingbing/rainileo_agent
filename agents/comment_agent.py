@@ -96,15 +96,20 @@ def _recent_videos(con, n: int) -> list[str]:
 
 
 def _recent_public_videos(yt, n: int) -> list[tuple]:
-    """Recent PUBLIC videos straight from the channel's uploads playlist — NOT from cards.
+    """PUBLIC videos straight from the channel's uploads playlist — NOT from cards.
     PD 2026-11-12: the card-based source was blind to orphan/uncarded uploads, so their viewer
     comments were never seen (the same orphan-blindness as the RF dedup bug). Walk the uploads
-    playlist (ground truth) and keep the public ones. Returns [(video_id, title), ...]."""
+    playlist (ground truth) and keep the public ones. Returns [(video_id, title), ...].
+    PD 2026-12-01: `n <= 0` means ALL public videos. The old 30-video cap silently dropped every
+    un-replied comment on an OLDER upload (viewers comment on back-catalog/popular videos, not just
+    the newest) — the whole reason the agent looked broken. One commentThreads call per video is
+    cheap (~1 quota unit), so scan the full catalog; `n > 0` still truncates for a quick local run."""
+    walk_all = n <= 0
     ch = yt.channels().list(part="contentDetails", mine=True).execute()
     up = ch["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
     ids: list[str] = []
     tok = None
-    while len(ids) < max(n, 50):
+    while walk_all or len(ids) < max(n, 50):
         r = yt.playlistItems().list(part="contentDetails", playlistId=up,
                                     maxResults=50, pageToken=tok).execute()
         ids += [i["contentDetails"]["videoId"] for i in r.get("items", [])]
@@ -117,38 +122,46 @@ def _recent_public_videos(yt, n: int) -> list[tuple]:
         for it in v.get("items", []):
             if it["status"].get("privacyStatus") == "public":
                 out.append((it["id"], it["snippet"]["title"]))
-    return out[:n]
+    return out if walk_all else out[:n]
 
 
-def fetch_unreplied(con, yt, max_videos: int = 40, per_video: int = 50) -> list[dict]:
-    """Top-level comments on recent PUBLIC uploads with NO reply from our channel = PD's backlog."""
+def fetch_unreplied(con, yt, max_videos: int = 0, per_page: int = 100) -> list[dict]:
+    """Top-level comments on PUBLIC uploads with NO reply from our channel = PD's backlog.
+    `max_videos <= 0` scans the whole public catalog (default). Comments are PAGINATED per video —
+    the old single-page fetch (maxResults=50, no nextPageToken) silently dropped un-replied comments
+    beyond the 50 newest on any busy video (PD 2026-12-01)."""
     me = _channel_id(yt)
     out: list[dict] = []
     for vid, title in _recent_public_videos(yt, max_videos):
-        try:
-            resp = yt.commentThreads().list(
-                part="snippet,replies", videoId=vid, maxResults=per_video,
-                order="time", textFormat="plainText").execute()
-        except Exception as e:  # noqa: BLE001
-            log.info("comments for %s skipped: %s", vid, e)
-            continue
-        for it in resp.get("items", []):
-            sn = it["snippet"]
-            top = sn["topLevelComment"]
-            # already answered by us? (check returned replies for our channel id). If the thread
-            # has MORE replies than returned, be conservative and treat as answered.
-            replies = (it.get("replies") or {}).get("comments", [])
-            total = int(sn.get("totalReplyCount", 0) or 0)
-            ours = any((r["snippet"].get("authorChannelId") or {}).get("value") == me for r in replies)
-            if ours or total > len(replies):
-                continue
-            s = top["snippet"]
-            txt = (s.get("textDisplay") or "").strip()
-            if not txt:
-                continue
-            out.append({"comment_id": top["id"], "video_id": vid, "video_title": title,
-                        "author": s.get("authorDisplayName", ""), "text": txt[:300],
-                        "likes": int(s.get("likeCount", 0) or 0), "category": classify(txt)})
+        tok = None
+        while True:
+            try:
+                resp = yt.commentThreads().list(
+                    part="snippet,replies", videoId=vid, maxResults=per_page,
+                    order="time", textFormat="plainText", pageToken=tok).execute()
+            except Exception as e:  # noqa: BLE001
+                log.info("comments for %s skipped: %s", vid, e)
+                break
+            for it in resp.get("items", []):
+                sn = it["snippet"]
+                top = sn["topLevelComment"]
+                # already answered by us? (check returned replies for our channel id). If the thread
+                # has MORE replies than returned, be conservative and treat as answered.
+                replies = (it.get("replies") or {}).get("comments", [])
+                total = int(sn.get("totalReplyCount", 0) or 0)
+                ours = any((r["snippet"].get("authorChannelId") or {}).get("value") == me for r in replies)
+                if ours or total > len(replies):
+                    continue
+                s = top["snippet"]
+                txt = (s.get("textDisplay") or "").strip()
+                if not txt:
+                    continue
+                out.append({"comment_id": top["id"], "video_id": vid, "video_title": title,
+                            "author": s.get("authorDisplayName", ""), "text": txt[:300],
+                            "likes": int(s.get("likeCount", 0) or 0), "category": classify(txt)})
+            tok = resp.get("nextPageToken")
+            if not tok:
+                break
     return out
 
 
@@ -215,7 +228,7 @@ def _post_approval_queue(queue: list[dict]) -> None:
     notify.post("\n".join(lines))
 
 
-def run(max_videos: int = 8, max_replies: int = 20, dry_run: bool = True,
+def run(max_videos: int = 0, max_replies: int = 20, dry_run: bool = True,
         slack: bool = False) -> dict:
     from agents.producer import _db
     from youtube.oauth import get_youtube
@@ -261,7 +274,9 @@ def main() -> int:
     import argparse
     logging.basicConfig(level="INFO", format="%(name)s %(levelname)s %(message)s")
     p = argparse.ArgumentParser(description="Reply to un-replied viewer comments (dry by default)")
-    p.add_argument("--max-videos", type=int, default=8)
+    p.add_argument("--max-videos", type=int, default=0,
+                   help="public videos to scan; 0 (default) = the whole catalog. The old 30-cap "
+                        "silently ignored comments on older uploads.")
     p.add_argument("--max-replies", type=int, default=20)
     p.add_argument("--post", action="store_true",
                    help="actually POST (default: dry-run). Safe categories post when "

@@ -30,10 +30,17 @@ channel's pet-parent / 함미하비 character voice, grounded in the video the c
 ## Build components (when implemented — a focused session, not a rushed add-on)
 
 1. **Fetch + filter to UN-REPLIED** — YouTube Data API `commentThreads.list` (part=`snippet,replies`)
-   per recent channel video. ⚠️ needs the `youtube.force-ssl` OAuth scope (current token may only
+   per channel video. ⚠️ needs the `youtube.force-ssl` OAuth scope (current token may only
    have upload/manage — verify + re-auth if missing). Keep a comment ONLY if **no reply under it is
    from our channel** (our `authorChannelId`) — that's PD's backlog; drop ones already answered.
    Also track already-handled comment IDs in the DB so the agent never replies twice.
+   **Scan the WHOLE public catalog, not a recent window** (PD 2026-12-01): viewers comment on the
+   back-catalog and on popular older uploads, not just the newest few. The original `--max-videos 30`
+   cap meant every un-replied comment on an older video was invisible forever — the agent looked dead
+   (always "0 backlog") while real comments sat unanswered. `max_videos <= 0` = all public videos
+   (now the default), and comments are **paginated per video** (the old single 50-result page dropped
+   comments on busy videos). One `commentThreads.list` per video is ~1 quota unit, so a full-catalog
+   sweep (~600 videos ×2/day ≈ 1.3k units) is cheap against the 10k/day quota.
 2. **Classify** — safe-vs-needs-approval (cheap LLM or rules + LLM). Err toward approval.
 3. **Generate reply** — character voice, grounded in THAT video's concept/captions (reuse the
    caption grounding + character facts so it can't invent traits). KO for KO comments, EN for EN.
@@ -70,8 +77,16 @@ spams the same queue). Ran manually once 2026-11-13 (4 posted); now on crontab.v
 - **Kill-switch**: auto-posting the SAFE category is gated on `COMMENT_AGENT_AUTOPOST_SAFE=1` in
   `/etc/rianileo/deploy.env` (see config.env.example). Absent → nothing posts, everything just queues to
   Slack. OFF by default (enable after a dry-run spot-check — v2-rollback discipline).
+- **Full-catalog scan** (PD 2026-12-01): the agent was silently capped at the 30 newest uploads
+  (`--max-videos 30`), so un-replied comments on older/popular videos were never seen — 8 real
+  un-replied comments sat across 6 back-catalog videos (산책냥 ×3, 카페 탐방기, 아기 레오, 여름 낮잠
+  대결, 겨울 강가…) while the log read "0 backlog" every run. Fix: `max_videos <= 0` = all public
+  videos (default), comments paginated per video. The `total > len(replies)` conservative skip was NOT
+  the cause (a full-catalog probe found `skipped_as_truncated=0`).
 - **Deploy gotcha**: `pull_deploy.sh` does NOT reinstall the crontab (only `bootstrap.sh` does). After a
-  crontab.vm edit, run `crontab -u rianileo deploy/crontab.vm` once on the VM for new lines to take effect.
+  crontab.vm edit, run `crontab -u rianileo deploy/crontab.vm` once on the VM for new lines to take
+  effect. The 2026-12-01 fix REQUIRES this reinstall — the installed crontab still carries the old
+  `--max-videos 30`, which overrides the new code default until the crontab is reinstalled.
 - Still TODO: pinned first-comment on our own uploads (PD: "아직은 필요 없을 듯"); an interactive
   approve/edit affordance in Slack (v1 digest is read-only — PD acts out-of-band).
 
