@@ -42,6 +42,14 @@ LAUNCH_LEAD_DAYS=2
 # embed won't re-embed an already-indexed clip). Needs GOOGLE_API_KEY (run_job.sh sources /etc/rianileo/env).
 40  1 * * *   $J -m scripts.backfill_actions --limit 120          >> $LOG/cron.backfill_actions.log 2>&1
 30  4 * * *   $J -m agents.asset_embed --build                    >> $LOG/cron.embed.log 2>&1
+# PD 2026-12-01: refresh pet "첫 경험" milestones from existing tags (agents/milestones.py) so RF
+# propose can claim "첫 눈/바다/드라이브" ONLY when grounded (Giri caps the rest). FREE — local tags
+# only, no VLM/API. Idempotent (INSERT OR REPLACE keeps/advances the earliest), canon-guarded. Runs
+# AFTER the 01:xx ingest/action backfills + geo import settle and BEFORE the 03:00 launch batch, so a
+# newly-ingested clip that predates a recorded first corrects it that same night. MUST run here, not on
+# the Mac: pet_milestones does NOT travel the assets.jsonl export, so the VM owns its own copy. Stop by
+# commenting this line (the generator still kill-switches on RF_MILESTONES).
+20  2 * * *   $J -m scripts.backfill_milestones                   >> $LOG/cron.milestones.log 2>&1
 # PD 2026-08-21: prune render scratch BEFORE the 03:00 batch so a full disk never turns
 # renders into render_error (empty slots). Only touches regenerable scratch, never sources/episodes.
 50  2 * * *   bash /home/rianileo/rianileo-agent/scripts/prune_render_scratch.sh >> $LOG/cron.prune.log 2>&1
