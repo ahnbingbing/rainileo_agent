@@ -53,6 +53,17 @@ if ! git diff --quiet "$LOCAL" "$REMOTE" -- requirements.txt; then
   "$PY" -m pip install -q -r requirements.txt || log "pip install warned (continuing)"
 fi
 
+# Reinstall the crontab only if deploy/crontab.vm moved. bootstrap.sh installs it ONCE at
+# provision time, so without this a committed cron edit (a new job, a changed flag) deploys
+# the FILE but never reaches the live crontab — a silent config no-op that stranded two real
+# changes (milestone nightly + comment-agent) on 2026-12-01. We run as rianileo (User= in the
+# deploy unit), so `crontab <file>` installs our own crontab — no sudo, no -u. Non-fatal: a
+# crontab hiccup must never block the code deploy or kill the live bot.
+if ! git diff --quiet "$LOCAL" "$REMOTE" -- deploy/crontab.vm; then
+  log "crontab.vm changed — reinstalling crontab"
+  crontab "$APP_DIR/deploy/crontab.vm" && log "crontab reinstalled" || log "crontab reinstall warned (continuing)"
+fi
+
 # Restart the always-on bot so it runs the new code. Timers/cron pick it up on next fire.
 SYSTEMCTL="systemctl"; [ "$(id -u)" != 0 ] && SYSTEMCTL="sudo systemctl"   # sudoers NOPASSWD rule
 $SYSTEMCTL restart rianileo-bot.service && log "restarted rianileo-bot"
