@@ -5442,6 +5442,32 @@ def _source_face_visible(photo_path, who: str) -> bool:
         return True
 
 
+def _resolve_source_on_this_host(path: str | None, source_uuid: str | None) -> str | None:
+    """Resolve a DB-stored asset path to a real file ON THIS HOST (PD 2026-12-01).
+
+    The VM stores Mac-absolute paths (`/Users/.../data/assets/photos/...`) that never exist
+    on the VM — the bytes live in the GCS mirror. The VIDEO trim path already (a) re-roots a
+    foreign-host path to this VM via `gcs.local_path` and (b) GCS-fetches UNCONDITIONALLY
+    (NOT gated on a Photos UUID — most assets carry none, and gating dropped GCS-available
+    assets as 'unavailable', the RF-lane gutting root). The two PHOTO prerender paths missed
+    both halves — so era-mix memory-lane photos (title's hook anchor) dropped at render, the
+    episode collapsed to the surviving video, the title lied, and Giri correctly rejected →
+    empty slots + wasted retries. This gives photos the same resolution the video path has."""
+    if not path:
+        return path
+    try:
+        from icloud import gcs as _gcs
+        _lp = _gcs.local_path(path)
+        if _lp and _lp.exists():
+            return str(_lp)
+    except Exception:
+        pass
+    if not Path(path).exists():
+        # GCS-fetch (re-rooted to this host) — NOT gated on source_uuid.
+        return _ensure_local(path, source_uuid) or path
+    return path
+
+
 def _prerender_photo_kenburns_cuts(manifests: dict, work_dir: Path,
                                    progress_cb: ProgressCb = None,
                                    dry_run: bool = False) -> None:
@@ -5460,9 +5486,8 @@ def _prerender_photo_kenburns_cuts(manifests: dict, work_dir: Path,
     for tag, entry in list(sources.items()):
         if not isinstance(entry, dict) or entry.get("source") != "__photo_kb__":
             continue
-        photo_path = entry.get("photo_path")
-        if (not photo_path or not Path(photo_path).exists()) and entry.get("source_uuid"):
-            photo_path = _ensure_local(photo_path, entry.get("source_uuid")) or photo_path
+        photo_path = _resolve_source_on_this_host(entry.get("photo_path"),
+                                                  entry.get("source_uuid"))
         if not photo_path or not Path(photo_path).exists():
             log.warning("photo_kb: photo not found for %s", tag)
             continue
@@ -5524,11 +5549,8 @@ def _prerender_photo_i2v_cuts(manifests: dict, work_dir: Path,
             continue
         if entry.get("source") != "__photo_i2v__":
             continue
-        photo_path = entry.get("photo_path")
-        # PD 2026-06-07 efficient model: re-download the photo on demand if it
-        # was pruned (we kept its UUID).
-        if (not photo_path or not Path(photo_path).exists()) and entry.get("source_uuid"):
-            photo_path = _ensure_local(photo_path, entry.get("source_uuid")) or photo_path
+        photo_path = _resolve_source_on_this_host(entry.get("photo_path"),
+                                                  entry.get("source_uuid"))
         if not photo_path or not Path(photo_path).exists():
             log.warning("photo_i2v: photo not found for %s", tag)
             continue
