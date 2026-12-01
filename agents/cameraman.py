@@ -3209,6 +3209,37 @@ def _existence_beats(v: dict) -> list:
     return beats
 
 
+# Pet-to-pet RELATIONAL cues (EN VLM text + KO). Deliberately STRONG/relational only — a
+# false positive would license an invented interaction, so the bias is toward "co-presence".
+_INTERACTION_CUES = (
+    "bat at", "bats at", "pounce", "wrestl", "cuddl", "nuzzl", "groom", "licking the",
+    "licks the", "climb on", "climbs on", "climbing on", "paw at", "paws at", "chase",
+    "chasing", "lean on", "leans on", "leaning on", "play together", "playing together",
+    "nose to nose", "head bump", "bumps into",
+    "올라타", "핥아", "핥는", "그루밍", "코 맞대", "코맞대", "냥냥펀치", "앞발로 툭", "앞발 툭",
+    "장난치", "쫓", "기대어", "기댄", "비비", "부비", "서로", "껴안", "물고 장난",
+)
+
+
+def _interaction_verdict(v: dict) -> "str | None":
+    """For a BOTH-pet clip, state whether a pet-to-pet INTERACTION is actually OBSERVED, or
+    whether it is mere CO-PRESENCE. PD 2026-12-01: `both` (two pets in one frame) is NECESSARY
+    but NOT SUFFICIENT for an interaction caption — the interaction (냥냥펀치/응원/코 맞대기/
+    올라타기) must be an observed BEAT, not inferred from co-presence. Conservative: flag an
+    interaction only on a strong relational cue; otherwise call it co-presence (bias toward
+    preventing invention — a missed real interaction just makes the Writer under-claim, safe).
+    Returns None for non-both clips (the question doesn't apply)."""
+    is_both = bool(v.get("both")) or ("," in str(v.get("sub") or ""))
+    if not is_both:
+        return None
+    blob = " ".join(str(v.get(k) or "") for k in
+                    ("observed_motion", "micro_behaviors", "content_desc", "activity_notes")).lower()
+    hit = next((c for c in _INTERACTION_CUES if c.lower() in blob), None)
+    if hit:
+        return f"상호작용 관측됨(단서:{hit.strip()})"
+    return "공존일 뿐 — 둘이 한 프레임에 있으나 **상호작용은 관측 안 됨**(각자/나란히). 상호작용 날조 금지"
+
+
 def footage_existence_map(
     avail_videos: list,
     archive_videos: list,
@@ -3247,7 +3278,8 @@ def footage_existence_map(
         who = v.get("sub") or ("both" if v.get("both") else "")
         where = v.get("loc") or ""
         rec = {"id": vid, "outing": f"{(v.get('date') or '')[:10]}@{where or '?'}",
-               "era": era, "who": who, "beats": _existence_beats(v)}
+               "era": era, "who": who, "beats": _existence_beats(v),
+               "interaction": _interaction_verdict(v)}
         records.append(rec)
     map_struct = {"clips": records, "header": brief}
 
@@ -3255,11 +3287,17 @@ def footage_existence_map(
              "## 📍 존재맵 (EXISTENCE MAP) — 이 회차의 ground truth. 아래 클립별 '실존 순간'만이 "
              "쓸 수 있는 재료다: 모든 캡션·비트는 그 컷 클립의 beats에 **실제로 있는 순간**이어야 하고, "
              "맵에 없는 동작·펫·순간·소품은 **존재하지 않으므로 지어내지 마라**. (asset_id·길이·trim 등 "
-             "기계값은 available_videos에서, '무엇이 실존하는가'는 이 맵에서.)"]
+             "기계값은 available_videos에서, '무엇이 실존하는가'는 이 맵에서.)",
+             "★ 펫 호명·상호작용 규칙: 캡션은 그 컷 클립에 **실제로 있는 펫만** 호명하라(who에 없는 펫 "
+             "언급 금지 — leo-solo 컷에 '랴니…' 금지). 그리고 **두 펫이 한 프레임에 있다(both)는 것만으로 "
+             "'냥냥펀치/응원/코 맞대기' 같은 상호작용을 지어내지 마라** — 상호작용은 그 컷 beats에 "
+             "'상호작용 관측됨'으로 적혀 있을 때만 존재한다(아래 각 both 컷의 interaction 표시 참조). "
+             "'공존일 뿐'이면 나란히 있음·각자 행동으로만 써라."]
     for r in records:
         bt = " · ".join(r["beats"]) if r["beats"] else "(세부 비트 없음 — sc 참조)"
         tag = f"[{r['era']}·{r['who']}]" if r["who"] else f"[{r['era']}]"
-        lines.append(f"- {r['id']} {tag} {r['outing']}: {bt}")
+        ix = f"  ⟨{r['interaction']}⟩" if r.get("interaction") else ""
+        lines.append(f"- {r['id']} {tag} {r['outing']}: {bt}{ix}")
     map_text = "\n".join(lines)
     return map_struct, map_text
 
