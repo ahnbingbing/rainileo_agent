@@ -34,13 +34,18 @@ KST = ZoneInfo("Asia/Seoul")
 # one batch process, share the single build. Keyed by date so different days don't collide.
 _GRAMMAR_AB_CACHE: dict = {}
 
-# Daily timeslots (KST). PD 2026-10-21: cut 4→2 (fewer/better/distinct — same lesson
-# as the v2 rollback; volume×repetition drags the channel, so concentrate the day's
-# output into the two strongest evening slots). 12:30 is the weakest slot and 08:00 the
-# morning laggard (bandit), so both are dropped; 18:00+21:00 stay. rf_heavy rotation over
-# 2 slots yields 1 RF + 1 AV/day. Tune or restore 4 via env LAUNCH_TIMESLOTS (last-wins).
+# Daily timeslots (KST). History: PD 2026-10-21 cut 4→2 as a recovery BRAKE (fewer/better/
+# distinct — volume×repetition drags the channel, so concentrate output; 12:30/08:00 were the
+# bandit laggards). That brake held and the channel recovered (ad+MV growth). PD 2026-12-02:
+# measured re-expansion 2→3 now that it's safe — the pipeline PRODUCES 10-26 RF/day but only
+# published 2, so the ceiling was pure slot-count, not content; added volume feeds retention for
+# the ad-acquired audience, is sourced from the deep never-used archive, and is kept distinct by
+# the theme-cluster cooldown (so it's fresh, NOT the re-tread/AV flood that caused the collapse).
+# The audience is SEA-majority (Indonesia ~50%, UTC+7), so slots target SEA time: 18:00 KST =
+# 16:00 WIB, 21:00 = 19:00 WIB (prime start), 23:00 = 21:00 WIB (prime peak). Reversible:
+# env LAUNCH_TIMESLOTS (last-wins) or revert to "18:00,21:00".
 TIMESLOTS: list[str] = os.getenv(
-    "LAUNCH_TIMESLOTS", "18:00,21:00"
+    "LAUNCH_TIMESLOTS", "18:00,21:00,23:00"
 ).split(",")
 
 # The two lanes under A/B test.
