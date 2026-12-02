@@ -572,10 +572,16 @@ def _concept_gag_collision(cand: dict, exclude: list[dict], *, df_max: int | Non
 # map; water is the first cluster. Bare "물" is deliberately EXCLUDED (물그릇/물건/선물 false
 # positives) — only water-PLAY tokens. Substring match (수영장 ⊃ 수영), ASCII lowercased.
 THEME_CLUSTERS: dict[str, tuple[str, ...]] = {
-    "water": ("수영", "물놀이", "물장구", "바다", "해변", "해수욕", "수영장", "풀장", "물장난",
-              "분수", "계곡", "개울", "호수", "물가", "물속", "입수", "개헤엄", "풍덩", "워터",
-              "swim", "water", "pool", "beach", "ocean", "splash", "paddl"),
+    "water": ("수영", "물놀이", "물장구", "바다", "바닷", "해변", "해수욕", "수영장", "풀장",
+              "물장난", "분수", "계곡", "개울", "호수", "물가", "물속", "입수", "개헤엄",
+              "풍덩", "물 매니아", "물매니아", "워터", "swim", "water", "pool", "beach", "ocean",
+              "splash", "paddl",
+              # high-precision water emoji (titles use them liberally for water eps — they catch
+              # cases a Korean keyword misses, e.g. '여름 풀코스 🌊' where 풀코스 is ambiguous):
+              "🌊", "🏊", "🏖"),
     # Future clusters add ONE line each (간식/eating, 낮잠/nap, 산책/walk) — same machinery.
+    # NOTE: bare "물"/"풀" are deliberately NOT keys — 물그릇/물건/선물, 풀코스/풀밭/수풀 false-fire.
+    # A genuinely water title almost always carries a specific token above or a water emoji.
 }
 
 

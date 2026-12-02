@@ -1418,7 +1418,11 @@ def propose_concepts(target: dt.date, context: dict, style_filter: str | None = 
                 try:
                     from agents import concept_brainstorm as _cbt
                     _win = max(1, int(os.getenv("RF_THEME_COOLDOWN_DAYS", "3")))
-                    _recent_cl = _recent_theme_clusters(target, _win)
+                    _recent_cl = dict(_recent_theme_clusters(target, _win))
+                    for _sib in (context.get("batch_sibling_concepts") or []):
+                        for _scl in _cbt.theme_clusters(_sib.get("theme") or _sib.get("title") or "",
+                                                        _sib.get("logline") or ""):
+                            _recent_cl.setdefault(_scl, (_sib.get("theme") or _sib.get("title") or "") + " (오늘 배치)")
                     _tcd = []
                     if _recent_cl:
                         for c in good:
@@ -5032,7 +5036,14 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
         _tc_dups: list = []
         try:
             from agents import concept_brainstorm as _cbt
-            _recent_cl = _recent_theme_clusters(target, _win)
+            # Cross-day: themes aired in the last N days (date < today). Same-day: this batch's
+            # sibling concepts (clusters), which the date window can't see — 11-11 ran 3 water
+            # episodes in ONE batch. Both feed the one cooldown with a provenance label.
+            _recent_cl = dict(_recent_theme_clusters(target, _win))  # cluster → recent title
+            for _sib in ((context or {}).get("batch_sibling_concepts") or []):
+                for _scl in _cbt.theme_clusters(_sib.get("theme") or _sib.get("title") or "",
+                                                _sib.get("logline") or ""):
+                    _recent_cl.setdefault(_scl, (_sib.get("theme") or _sib.get("title") or "") + " (오늘 배치)")
             if _recent_cl:
                 for c in concepts:
                     _cc = _cbt.theme_clusters(c.get("title") or c.get("theme") or "",

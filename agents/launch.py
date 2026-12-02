@@ -724,6 +724,12 @@ def launch_pipeline(target: dt.date, *,
                     batch_concepts.append({"theme": _r[0], "logline": _ll})
     except Exception as e:
         log.warning("batch_concepts seed failed: %s", e)
+    # PD 2026-12-02: mark where the HISTORY seed ends so same-batch SIBLINGS (appended below as
+    # each slot locks a concept) can be told apart from the 80-card history. The theme-cluster
+    # cooldown needs this split: history → the 3-day DB window (don't near-ban a theme for the
+    # whole 80-card span); siblings → block a SAME-DAY cluster repeat (11-11 ran three water
+    # episodes in one batch, which the cross-day `date < target` window can't see).
+    _bc_seed_len = len(batch_concepts)
 
     def _slot_pipeline(lane: str, hhmm: str) -> dict | None:
         # PD 2026-06-08: each slot proposes ITS OWN concept and renders it in one
@@ -898,6 +904,9 @@ def launch_pipeline(target: dt.date, *,
                 ctx["exclude_asset_ids"] = sorted(_outing_expand(batch_used_assets))
             if batch_concepts:
                 ctx["exclude_concepts"] = list(batch_concepts)
+                # Same-batch siblings only (past the history seed) — cluster cooldown blocks a
+                # same-DAY theme repeat without near-banning the theme across the 80-card history.
+                ctx["batch_sibling_concepts"] = list(batch_concepts[_bc_seed_len:])
             try:
                 batch = propose_concepts(target, ctx, style_filter=lane, progress_cb=sp)
             except Exception as e:
