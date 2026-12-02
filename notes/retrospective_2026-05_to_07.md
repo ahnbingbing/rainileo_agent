@@ -3318,3 +3318,17 @@ mv04 드라이브 프로토를 PD가 프레임단위로 QC하며 per-cut i2v/gpt
 **★2차 교훈 — cron *인자*는 설치된 crontab에 박제된다(코드 기본값은 프로덕션에 안 닿는다).** `pull_deploy.sh`는 git pull+smoke+봇재시작만 하고 **crontab을 재설치하지 않는다**(cron 라인은 run_job.sh로 라이브 *코드*를 호출하니 코드는 자동 반영되지만, `--max-videos 30` 같은 *인자*는 설치된 crontab에 얼어 있다). 그래서 코드 기본값을 0=전체로 바꿔도 설치된 라인이 계속 30으로 덮어썼다 → **배포 = push + `sudo crontab -u rianileo deploy/crontab.vm` 재설치 둘 다**라야 fix가 프로덕션에 닿는다. (notes/comment_agent_spec.md에 "deploy gotcha"로 영속.)
 
 **진단 순서(먹힌 방법):** ①로그 *이력*부터 읽음 → 봇이 과거 2회(게시1·큐1)는 **동작했고** 대부분 0건임을 확인(= 완전 고장 아님, 커버리지 의심). ②읽기전용 full-카탈로그 프로브로 ground truth 획득(미답변 8개 실재) → 창 캡 확정, truncation-스킵 배제. ③수정 후 라이브 1회=백로그 7·게시 4(이모지/칭찬 자동)·큐 3(질문·건강조언·민감 → 슬랙 승인). **"로그 0건"을 "할 일 없음"으로 읽지 말고 스캔 범위를 측정하라** — §4.4 [[empty_slot_fresh_exhaustion_neverused]]의 "슬롯 비면 추측 말고 반려사유부터 읽어라"의 자매 교훈(0건이면 커버리지부터 읽어라).
+
+## §4.18 C_themecluster — 테마는 '단어'가 아니라 '묶음'이다: 표면-토큰 쿨다운은 동의어 클러스터에 실명이다 (2026-12-02, 수영 재탕)
+
+**원칙:** 재탕을 **표면 토큰**으로 막는 게이트는 같은 테마가 다른 단어를 입으면 못 본다. 수영장·바다·계곡·분수·입수는 전부 **'물' 한 테마**인데, 토큰 매칭엔 공유 토큰이 0이라 수영 회차가 연속일로 나갔다(12-01 "수영장 탐험" → 12-02 "수영장 입수", 11-11 하루 3편 물). `realfootage_concept.md`의 "물놀이·수영 모티프 피하라"는 소프트 룰은 Writer가 무시했다(§4.16의 *소프트룰은 샌다*). **답 = 제목을 테마 CLUSTER로 정규화**(`concept_brainstorm.theme_clusters`, 물이 첫 클러스터·확장맵; bare "물"은 물그릇/선물 오탐 때문에 제외)하고 그 클러스터에 쿨다운을 건다.
+
+**★메타(이 세션의 핵심) — PD가 "X 메커니즘이 Y를 못 잡아"라고 *기존* 메커니즘을 지목하면, 그 메커니즘을 찾아 *읽어라*. 블라인드 평행 게이트를 짓지 마라.** 나는 처음에 producer propose 쪽에 새 쿨다운(생성기 반쪽)만 지었다. **named 메커니즘의 실체는 propose-only E2E 로그가 드러냈다** — `Reviewer(거시): 재작성 — 구별-테마 쿨다운: '같은'은(는)…` 이 한 줄이 PD가 말한 "distinct-theme 쿨다운" = `reviewer_macro.distinctive_theme_cooldown`(체커)임을 보여줬다. 코드 grep이 아니라 **실행 로그**가 활성 메커니즘을 특정했다(cf §4.16 ④ "활성 파일을 확인하라"의 런타임 판본). 게다가 그 체커는 '같은'·'감시' 같은 **기능어엔 헛발동**(churn)하면서 정작 물은 놓치고 있었다 — 두 방향의 결함을 한 번에.
+
+**Fix = 생성기+체커 lockstep, 둘 다 클러스터-인지(§4.11 giri-update 쌍의 재적용):**
+- 생성기(`producer._recent_theme_clusters` + RF/AV propose 게이트): 최근 N일 내 나간 클러스터면 **다른 테마로 1회 재제안**.
+- 체커(`reviewer_macro.theme_cluster_cooldown` + ctx `theme_cluster_recent`): 물 draft가 창 안이면 **재작성 넛지**(= PD가 named한 바로 그 메커니즘을 클러스터-인지로 업그레이드). `_MOTIF_STOP`에 같은/다른/모든/어떤 추가로 기능어 헛발동 제거.
+- **반감기를 구분하라:** 넓은 반복 테마(물)는 **간격(3일, PD "아예 막으면 안 돼 — 3일만")**이면 되고, 희소 distinctive gag(삼계탕·곶감꼭지)는 14일 ban이 맞다 — 그래서 토큰 쿨다운(14일)은 그대로 두고 클러스터 쿨다운(3일)을 **별도 창**으로 더했다. 레인 무관("또 수영이다"는 RF/AV 공통). killsw RF_THEME_COOLDOWN / THEME_CLUSTER_COOLDOWN.
+- **터미널 안전:** 체커 쿨다운은 pass=False→재작성이지만 max 후 `return concepts`로 **ship**(기존 distinctive 쿨다운과 동일 경로)이라 물-only 날에도 **빈 슬롯 안 만든다** — [[empty_slot_fresh_exhaustion_neverused]]의 "거부집행된 선호는 못 맞추면 빔" 트랩 회피.
+
+**자매 교훈 — self-heal을 피드백-학습 루프로(같은 머지): 소프트 회피 메모리는 *그 자체가* 소프트 룰이다 → 3회면 결정론으로.** `agents/selfheal_feedback.py`가 터미널 실패(lane+category+테마+근인)를 기록해 다음 배치 proposer에 **카테고리별 회피 노트를 주입**(1~2회, 데이터 채널·소스 무편집)한다. 하지만 PD의 못: **같은 클래스가 3회(`SELFHEAL_ESCALATE_AT`) 반복되면 넛지를 *멈추고* "파이프라인 결정론 보강 필요"를 즉시 에스컬레이션**(digest+progress_log)한다. 왜 = 소프트 넛지(회피 메모리)가 3번 샜으면 그것도 §4.16의 소프트룰이니, 더 넛지하지 말고 결정론 게이트로 올리라는 신호다. 즉 이 머지는 "소프트룰은 샌다 → 결정론"을 **학습 메커니즘 자신에게 재귀 적용**했다. **검증은 전부 무료**(유닛·실DB·ctx빌더 통합·propose-only E2E 1회) — 변경이 전부 propose/gate 단계라 유료 렌더는 아무것도 테스트하지 않는다([[no_paid_e2e_for_verification]]).
