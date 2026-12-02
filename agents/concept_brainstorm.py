@@ -593,6 +593,64 @@ def theme_clusters(*texts: str) -> set[str]:
     return {name for name, kws in THEME_CLUSTERS.items() if any(k in blob for k in kws)}
 
 
+def footage_theme_clusters(con, asset_ids) -> set[str]:
+    """Theme clusters GROUNDED IN THE FOOTAGE — what the clips actually SHOW, not what the title
+    says. Applies theme_clusters() to each clip's VLM scene_description + location fields, and
+    adds 'water' for a structured water signal (geo_water ocean/inland_water, or activity=
+    swimming). Far more robust than title keywords: a 풀코스 pool episode whose title keyword is
+    ambiguous still has clips whose scene_description says '수영장 물…' even when activity='looking'
+    and geo_water is unset (GPS doesn't classify a pool). Union over the given assets. Takes a
+    live con (no import coupling); returns {} on any error."""
+    out: set[str] = set()
+    aids = [a for a in (asset_ids or []) if a]
+    if con is None or not aids:
+        return out
+    try:
+        qs = ",".join("?" * len(aids))
+        rows = con.execute(
+            "SELECT scene_description, location_tag, location_type, geo_water, activity "
+            f"FROM assets WHERE asset_id IN ({qs})", aids).fetchall()
+    except Exception:
+        return out
+    for sd, ltag, ltype, gw, act in rows:
+        out |= theme_clusters(sd or "", ltag or "", ltype or "")
+        if gw in ("ocean", "inland_water") or act == "swimming":
+            out.add("water")
+    return out
+
+
+def _concept_cut_asset_ids(concept: dict) -> list[list]:
+    """Per-CUT asset-id lists for a concept/card payload: [[asset_id, secondary], ...]. A cut
+    counts for a cluster once even if both its assets are water (no double-count)."""
+    out: list[list] = []
+    for c in (concept or {}).get("cuts") or []:
+        if isinstance(c, dict):
+            out.append([c[k] for k in ("asset_id", "secondary_asset_id") if c.get(k)])
+    return out
+
+
+def episode_theme_clusters(con, concept: dict, *, title_text: str = "",
+                           min_footage_hits: int | None = None) -> set[str]:
+    """An episode's theme clusters = TITLE clusters ∪ clusters grounded in ≥min_footage_hits of
+    its CUTS' footage. Footage is the robust primary signal (a pool episode the title keyword
+    misses still has multiple cuts whose VLM scene_description says 수영장); the title supplements
+    (catches water-INTENT before/independent of the clips). min_footage_hits (default 2) avoids a
+    lone incidental water cameo flagging a non-water montage — every real water re-tread had ≥2
+    water cuts, while drinking-water / 간식 / 낮잵 episodes had 0."""
+    if min_footage_hits is None:
+        min_footage_hits = int(os.getenv("FOOTAGE_CLUSTER_MIN_HITS", "2"))
+    out = set(theme_clusters(title_text or "", (concept or {}).get("logline") or ""))
+    from collections import Counter
+    cnt: Counter = Counter()
+    for cut_ids in _concept_cut_asset_ids(concept):
+        for cl in footage_theme_clusters(con, cut_ids):
+            cnt[cl] += 1
+    for cl, n in cnt.items():
+        if n >= min_footage_hits:
+            out.add(cl)
+    return out
+
+
 def _is_redundant_vs_batch(cand: dict, exclude: list[dict]) -> dict:
     """Same-batch concept-dedup gate: is `cand` substantially the SAME episode as a
     sibling already locked into today's batch? Substance = premise/motif/set/punchline,

@@ -129,7 +129,7 @@ def _recent_theme_cluster_hits(con, days: int) -> dict:
     slip. Canonicalizing the title to its theme CLUSTER catches them. SHORT window (default 3d,
     PD 2026-12-02 "물을 아예 막으면 안 돼 — 3일만") — a broad theme just needs spacing, not a ban,
     unlike a rare distinctive gag (14d). Title-only; cheap."""
-    from agents.concept_brainstorm import theme_clusters
+    from agents.concept_brainstorm import episode_theme_clusters
     out: dict = {}
     try:
         cutoff = con.execute(
@@ -149,27 +149,41 @@ def _recent_theme_cluster_hits(con, days: int) -> dict:
         title = pl.get("title") or theme or ""
         if isinstance(title, dict):
             title = title.get("ko") or ""
-        for cl in theme_clusters(title):
+        # FOOTAGE-GROUNDED: read the aired episode's cluster from its CLIPS (scene_description +
+        # geo/activity over its cuts), not just the title — a pool episode the title misses is
+        # still caught. con is live here.
+        for cl in episode_theme_clusters(con, pl, title_text=title):
             out.setdefault(cl, title)
     return out
 
 
 def theme_cluster_cooldown(drafts: list, recent_clusters: dict) -> dict:
     """Theme-CLUSTER recency cooldown — the checker twin of producer's propose-time gate. If a
-    draft's title canonicalizes to a theme cluster (water/…) that AIRED within the short window
-    (recent_clusters from _recent_theme_cluster_hits), it's a re-tread the distinctive-token
-    cooldown misses (different water word, no shared token). Returns {cluster, episode} on a hit,
-    else {}. Spacing nudge (rewrite), not a hard ban."""
+    draft's theme cluster (water/…) AIRED within the short window (recent_clusters from
+    _recent_theme_cluster_hits), it's a re-tread the distinctive-token cooldown misses (different
+    water word, no shared token). FOOTAGE-GROUNDED: the draft's cluster is read from its CUTS'
+    clips (scene_description + geo/activity), not just the title — a pool episode the title
+    keyword misses is still caught. Returns {cluster, episode} on a hit, else {}. Spacing nudge
+    (rewrite), not a hard ban."""
     if not drafts or not recent_clusters:
         return {}
-    from agents.concept_brainstorm import theme_clusters
-    for c in drafts:
-        t = c.get("title")
-        t = t.get("ko") if isinstance(t, dict) else (t or "")
-        hit = theme_clusters(t) & set(recent_clusters)
-        if hit:
-            cl = sorted(hit)[0]
-            return {"cluster": cl, "episode": recent_clusters[cl]}
+    from agents.concept_brainstorm import episode_theme_clusters
+    con = None
+    try:
+        con = sqlite3.connect(str(DB_PATH), timeout=30)
+    except Exception:
+        con = None
+    try:
+        for c in drafts:
+            t = c.get("title")
+            t = t.get("ko") if isinstance(t, dict) else (t or "")
+            hit = episode_theme_clusters(con, c, title_text=t) & set(recent_clusters)
+            if hit:
+                cl = sorted(hit)[0]
+                return {"cluster": cl, "episode": recent_clusters[cl]}
+    finally:
+        if con is not None:
+            con.close()
     return {}
 
 

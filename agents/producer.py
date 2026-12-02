@@ -1152,19 +1152,29 @@ def _recent_theme_clusters(target: dt.date, days: int) -> dict:
     the THEME-CLUSTER cooldown in both lanes — a cluster (water/…) that aired within the window
     is spaced out for `days` days, then welcome again. LANE-AGNOSTIC on purpose: to the viewer
     "또 수영이다" whether the prior water episode was RF or AV. Strictly-before-today so a day's
-    own siblings don't false-trigger here (intra-batch dedup covers that). Cheap; no LLM."""
+    own siblings don't false-trigger here (intra-batch dedup covers that).
+
+    FOOTAGE-GROUNDED (PD 2026-12-02): an episode's cluster is read from what its CLIPS show
+    (episode_theme_clusters → VLM scene_description + geo/activity over its cuts), not just the
+    title — a 풀코스 pool episode the title keyword misses is still caught by its clips. Cheap
+    (title + a per-card asset lookup over a ≤handful-of-cards window); no LLM."""
     from agents import concept_brainstorm as _cbt
+    import json as _json
     out: dict = {}
     try:
         con = _db()
-        for (_th, _d) in con.execute(
-                "SELECT theme, date FROM cards WHERE state!='archived' AND theme IS NOT NULL "
-                "AND date >= ? AND date < ? "
+        for (_th, _pj, _d) in con.execute(
+                "SELECT theme, payload_json, date FROM cards WHERE state!='archived' "
+                "AND theme IS NOT NULL AND date >= ? AND date < ? "
                 "AND (youtube_video_id IS NOT NULL OR output_video_path IS NOT NULL "
                 "     OR uploaded=1) ORDER BY date DESC",
                 ((target - dt.timedelta(days=max(1, days))).isoformat(),
                  target.isoformat())).fetchall():
-            for _cl in _cbt.theme_clusters(_th):
+            try:
+                _pl = _json.loads(_pj or "{}")
+            except Exception:
+                _pl = {}
+            for _cl in _cbt.episode_theme_clusters(con, _pl, title_text=_th):
                 out.setdefault(_cl, _th)
         if os.getenv("PRODUCER_DB_REUSE", "1") == "0":
             con.close()
@@ -5045,9 +5055,13 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
                                                 _sib.get("logline") or ""):
                     _recent_cl.setdefault(_scl, (_sib.get("theme") or _sib.get("title") or "") + " (오늘 배치)")
             if _recent_cl:
+                _cc_con = _db()
                 for c in concepts:
-                    _cc = _cbt.theme_clusters(c.get("title") or c.get("theme") or "",
-                                              c.get("logline") or "")
+                    # FOOTAGE-GROUNDED: read the candidate's cluster from its CUTS' clips
+                    # (scene_description + geo/activity), not just the title — a pool episode is
+                    # caught even if the title keyword is ambiguous. Title still supplements.
+                    _cc = _cbt.episode_theme_clusters(
+                        _cc_con, c, title_text=c.get("title") or c.get("theme") or "")
                     _hit = _cc & set(_recent_cl)
                     if _hit:
                         _tc_dups.append((c.get("title", ""), sorted(_hit),
