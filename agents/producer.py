@@ -4079,6 +4079,14 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
     # RF reject cause). Selection and the reviewer must agree, so hard-exclude the reviewer's
     # exact kill-set here, never relaxed: a thinner pool (or an empty slot) beats a futile
     # render. Post-duration-backfill the pool is large, so this rarely bites.
+    # PD 2026-12-02: snapshot the pool BEFORE the same-outing + batch-dup exclusions. Those
+    # expand ONE touched clip to its WHOLE outing (_expand_to_outings), so a never-used both-pet
+    # clip gets dropped just because another clip from its outing was used/published. Both pets
+    # cluster in a few outings, so this over-strips the both-pet floor's material: measured root
+    # (12-02) = 444 never-used fresh both-pet in the DB while the floor surfaced 2 ("+0 re-admit",
+    # because the re-admit source _avail_precap is captured AFTER these exclusions). The floor
+    # below recovers NEVER-USED both-pet from this pre-exclusion snapshot.
+    _avail_preexcl = list(avail_videos)
     try:
         _live_kill = _live_published_rf_assets(_db())
         if _live_kill:
@@ -4283,6 +4291,28 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
                     if _vid and _vid not in _seen_readd and _v_shows_both(v):
                         _seen_readd.add(_vid)
                         _cands.append(v)
+                # PD 2026-12-02: if the location-cap re-admit still can't fill the floor, recover
+                # NEVER-USED both-pet the same-outing/batch-dup exclusions over-stripped via outing
+                # expansion. A never-used clip was in NO episode (not in video_clip_usage), so
+                # re-admitting it cannot duplicate a published/earlier-slot one — safe past those
+                # exclusions. We still skip clips specifically reserved (exclude_asset_ids) or in the
+                # live-published kill-set. This is the fix for "444 never-used both-pet → surfaced 2".
+                if (len(_cands) + len(_have_both) < _bp_floor
+                        and os.getenv("RF_BOTHPET_NEVERUSED_READMIT", "1") != "0"):
+                    try:
+                        _used_ids = {r[0] for r in _db().execute(
+                            "SELECT asset_id FROM video_clip_usage")}
+                        _raw_excl = set(context.get("exclude_asset_ids") or [])
+                        _kill = _live_kill if isinstance(_live_kill, (set, frozenset, dict)) else set()
+                        for v in _avail_preexcl:
+                            _vid = v.get("id") or v.get("asset_id")
+                            if (_vid and _vid not in _seen_readd and _v_shows_both(v)
+                                    and _vid not in _used_ids and _vid not in _raw_excl
+                                    and _vid not in _kill):
+                                _seen_readd.add(_vid)
+                                _cands.append(v)
+                    except Exception as _nue:
+                        log.warning("never-used both-pet re-admit skipped: %s", _nue)
                 _readd = sorted(
                     _cands, key=lambda v: (v.get("date") or ""), reverse=True
                 )[: _bp_floor - len(_have_both)]
@@ -4291,9 +4321,12 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
                 _rest = [v for v in avail_videos if not _v_shows_both(v)]
                 avail_videos = _both_front + _rest
                 if progress_cb:
+                    # Honest count: report the TRUE fresh both-pet pool, not just what survived the
+                    # exclusions — a bare "both-pet 2개" read as exhaustion when the pool had hundreds.
+                    _pool_bp = sum(1 for v in _avail_preexcl if _v_shows_both(v))
                     progress_cb(
-                        f":busts_in_silhouette: both-pet 디렉티브 — 신선 both-pet 클립 "
-                        f"{len(_both_front)}개 선두 보장(+{len(_readd)} 신선 재admit, 아카이브 미사용)")
+                        f":busts_in_silhouette: both-pet 디렉티브 — both-pet {len(_both_front)}개 "
+                        f"선두(+{len(_readd)} 재admit; 배제전 풀 신선 both-pet {_pool_bp}개)")
     except Exception as e:
         log.warning("writer-side underused reorder failed: %s", e)
         _avoid_overused = {}
