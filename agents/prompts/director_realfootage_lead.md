@@ -23,17 +23,23 @@ The viewer opened for the titled story; if the episode is a loose daily montage,
 single event, say so: title it as the honest thing it is (a "하루 모음 / 나른한 오후" mood piece),
 NOT a specific feat. Never let the title promise an event the cuts don't carry.
 
-## 2. Cut 1 IS the hook — the title's standout moment, up front
+## 2. Cut 1 IS the hook — the title's standout moment, legible WITHOUT words
 
-**Principle:** the first cut delivers the exact thing the title sold, immediately.
-**Why:** retention is won or lost in the first 3 seconds, and the dominant leak is opening on a
-soft, wistful, off-theme line while the titled event hides later — "제목=냥냥펀치" but cut1 =
-"가을 바람 맞던 라니가 문득 생각났어요". The hook is buried; the viewer is gone before the payoff.
-**How:** set `cut1_hook` to the real beat cut1 must lead on — the most eventful, title-matching
-moment in the map (먹방·물놀이·놀이·냥냥펀치·재롱). A quiet/retrospective/establishing beat is NEVER
-cut1; it can only support later. The payoff beat may even open and the setup follow ("그 전엔…").
+**Principle:** the first cut delivers the exact thing the title sold, immediately, and lands as a
+VISUAL beat a viewer who can't read the caption still feels.
+**Why:** retention is won or lost in the first 3 seconds, and there are two leaks. One is opening
+on a soft, wistful, off-theme line while the titled event hides later ("제목=냥냥펀치" but cut1 =
+"가을 바람 맞던 라니가 문득 생각났어요"). The other is subtler and bigger for THIS channel: the
+audience is global, **SEA-majority (Indonesia largest), not Korean** — they react to the pet's
+visible action, not the caption text (comments are hearts and "cute" in many languages; nobody
+asks for a translation). A hook whose payoff lives only in the words is lost on most viewers.
+**How:** set `cut1_hook` to the most eventful, title-matching, **visually self-evident** beat in
+the map (먹방·물놀이·놀이·냥냥펀치·재롱 — the pet DOING something adorable/funny). A quiet/
+retrospective/establishing beat is NEVER cut1; it can only support later. The payoff beat may even
+open and the setup follow ("그 전엔…"). Captions are flavor on top; the beat must read with them
+muted.
 **Example:** map shows a real 냥냥펀치 beat and a calm sofa beat → cut1_hook = the 냥냥펀치
-(title's event), the calm sofa beat lands after as the button — not the reverse.
+(title's event, funny on sight), the calm sofa beat lands after as the button — not the reverse.
 
 ## 3. Coherence is a framing CHOICE, not a drop
 
