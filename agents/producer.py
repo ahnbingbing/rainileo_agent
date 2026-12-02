@@ -4079,13 +4079,11 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
     # RF reject cause). Selection and the reviewer must agree, so hard-exclude the reviewer's
     # exact kill-set here, never relaxed: a thinner pool (or an empty slot) beats a futile
     # render. Post-duration-backfill the pool is large, so this rarely bites.
-    # PD 2026-12-02: snapshot the pool BEFORE the same-outing + batch-dup exclusions. Those
-    # expand ONE touched clip to its WHOLE outing (_expand_to_outings), so a never-used both-pet
-    # clip gets dropped just because another clip from its outing was used/published. Both pets
-    # cluster in a few outings, so this over-strips the both-pet floor's material: measured root
-    # (12-02) = 444 never-used fresh both-pet in the DB while the floor surfaced 2 ("+0 re-admit",
-    # because the re-admit source _avail_precap is captured AFTER these exclusions). The floor
-    # below recovers NEVER-USED both-pet from this pre-exclusion snapshot.
+    # PD 2026-12-02: snapshot the pool BEFORE the same-outing + batch-dup exclusions, so the
+    # both-pet floor log can report the TRUE pre-exclusion both-pet count — a bare "both-pet 2개"
+    # read as fresh-EXHAUSTION and sent self-heal into a reject→re-propose grind, when the real
+    # cause is the exclusions whole-blocking clips that still have UNUSED segments (the segment
+    # fix is RF_SEGMENT_RESCUE, now on). Honest logging kills the stale-log misdiagnosis.
     _avail_preexcl = list(avail_videos)
     try:
         _live_kill = _live_published_rf_assets(_db())
@@ -4097,8 +4095,16 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
             # trim to a free window); only block clips with NO free window OR that are outing-mates
             # (a DIFFERENT clip of a used event — no own used window = a real dup). The reviewer's
             # _clip_reuse_gate flips on the SAME flag, so selection↔reviewer stay in lockstep.
-            if os.getenv("RF_SEGMENT_RESCUE", "0") == "1":
+            if os.getenv("RF_SEGMENT_RESCUE", "1") == "1":
                 _live_seg = _live_published_rf_segments(_db())
+                # PD 2026-12-02 (forgetting curve): segment-reuse is only safe once the earlier
+                # episode has FADED from memory. The steep part of the Ebbinghaus curve is the
+                # first 1-2 days, so a clip published < N days ago stays WHOLE-blocked even if it
+                # has a free window — a different segment of the same setting/pets still reads as
+                # "I just saw this". Only clips OLDER than that are segment-rescued. (Same-day
+                # batch-dup below is likewise whole-blocked.) RF_SEGMENT_RESCUE_MIN_AGE_DAYS=3.
+                _min_age = int(os.getenv("RF_SEGMENT_RESCUE_MIN_AGE_DAYS", "3"))
+                _recent_kill = _live_published_rf_assets(_db(), days=_min_age)
                 _rescued = 0
                 _kept2 = []
                 for v in avail_videos:
@@ -4106,6 +4112,8 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
                     if _vid not in _live_kill:
                         _kept2.append(v)
                         continue
+                    if _vid in _recent_kill:
+                        continue  # published < N days ago → whole-block (still fresh in memory)
                     _w = _live_seg.get(_vid)
                     _vdur = v.get("dur") or 0
                     if (_w and _vdur
@@ -4291,28 +4299,6 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
                     if _vid and _vid not in _seen_readd and _v_shows_both(v):
                         _seen_readd.add(_vid)
                         _cands.append(v)
-                # PD 2026-12-02: if the location-cap re-admit still can't fill the floor, recover
-                # NEVER-USED both-pet the same-outing/batch-dup exclusions over-stripped via outing
-                # expansion. A never-used clip was in NO episode (not in video_clip_usage), so
-                # re-admitting it cannot duplicate a published/earlier-slot one — safe past those
-                # exclusions. We still skip clips specifically reserved (exclude_asset_ids) or in the
-                # live-published kill-set. This is the fix for "444 never-used both-pet → surfaced 2".
-                if (len(_cands) + len(_have_both) < _bp_floor
-                        and os.getenv("RF_BOTHPET_NEVERUSED_READMIT", "1") != "0"):
-                    try:
-                        _used_ids = {r[0] for r in _db().execute(
-                            "SELECT asset_id FROM video_clip_usage")}
-                        _raw_excl = set(context.get("exclude_asset_ids") or [])
-                        _kill = _live_kill if isinstance(_live_kill, (set, frozenset, dict)) else set()
-                        for v in _avail_preexcl:
-                            _vid = v.get("id") or v.get("asset_id")
-                            if (_vid and _vid not in _seen_readd and _v_shows_both(v)
-                                    and _vid not in _used_ids and _vid not in _raw_excl
-                                    and _vid not in _kill):
-                                _seen_readd.add(_vid)
-                                _cands.append(v)
-                    except Exception as _nue:
-                        log.warning("never-used both-pet re-admit skipped: %s", _nue)
                 _readd = sorted(
                     _cands, key=lambda v: (v.get("date") or ""), reverse=True
                 )[: _bp_floor - len(_have_both)]

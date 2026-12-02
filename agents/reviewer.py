@@ -1662,12 +1662,21 @@ def _clip_reuse_gate(concept: "dict | None", report: dict) -> None:
             # (B) PD 2026-11-12: segment-aware — a clip reused at a NON-overlapping window is NOT a
             # dup. Flips on the SAME flag as the selection rescue so the two never drift (the drift
             # IS the #1 RF-reject bug). OFF → whole-clip asset_id match (unchanged).
-            if os.getenv("RF_SEGMENT_RESCUE", "0") == "1":
+            if os.getenv("RF_SEGMENT_RESCUE", "1") == "1":
                 from agents.producer import _live_published_rf_segments
                 _live_seg = _live_published_rf_segments(con)
+                # PD 2026-12-02 (forgetting curve, lockstep with the selection rescue): a clip
+                # published < N days ago is whole-blocked (still fresh in memory) regardless of
+                # which segment is reused; only clips OLDER than RF_SEGMENT_RESCUE_MIN_AGE_DAYS are
+                # judged at the segment (overlap) level. Same split as selection so the two never drift.
+                _min_age = int(os.getenv("RF_SEGMENT_RESCUE_MIN_AGE_DAYS", "3"))
+                _recent_kill = _live_published_rf_assets(con, days=_min_age)
                 dup = []
                 for _c in ((concept or {}).get("cuts") or []):
                     _aid = _c.get("asset_id")
+                    if _aid and _aid in _recent_kill:
+                        dup.append(_aid)   # recent publish → whole-block, segment irrelevant
+                        continue
                     _wins = _live_seg.get(_aid)
                     if not _aid or not _wins:
                         continue
