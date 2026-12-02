@@ -42,6 +42,9 @@ _MOTIF_STOP = {
     # (a second 산책 episode is fine; a second 카페-도둑-레오 episode is not).
     "산책", "공원", "여름", "겨울", "봄", "가을", "하루", "아침", "저녁", "오후",
     "집", "거실", "주방", "마음", "각자", "동행", "리듬", "순간", "방식", "기다림",
+    # generic adnominals/connectives — a shared "같은"/"다른" is NOT a theme repeat (it fired a
+    # spurious 구별-테마 쿨다운 on '같은 집, 각자의 겨울' → needless rewrite churn).
+    "같은", "다른", "모든", "어떤",
 }
 _MOTIF_MIN_SHARED = 2  # ≥ this many shared salient tokens = a theme repeat
 
@@ -116,6 +119,58 @@ def _recent_rendered_signatures(con, days: int) -> list[tuple]:
         if toks and title:
             out.append((title, toks))
     return out
+
+
+def _recent_theme_cluster_hits(con, days: int) -> dict:
+    """{theme-cluster → most-recent episode title} for cards AIRED (rendered/approved/published)
+    in the last `days` days. Lane-agnostic. This is the CHECKER half of the generator's theme
+    cooldown (producer._recent_theme_clusters): the distinctive-TOKEN cooldown below compares
+    surface words, so 수영장 vs 바다 vs 계곡 (one '물' theme) never collide and water re-treads
+    slip. Canonicalizing the title to its theme CLUSTER catches them. SHORT window (default 3d,
+    PD 2026-12-02 "물을 아예 막으면 안 돼 — 3일만") — a broad theme just needs spacing, not a ban,
+    unlike a rare distinctive gag (14d). Title-only; cheap."""
+    from agents.concept_brainstorm import theme_clusters
+    out: dict = {}
+    try:
+        cutoff = con.execute(
+            "SELECT strftime('%Y-%m-%dT%H:%M:%SZ','now', ?)", (f"-{max(1, days)} days",)).fetchone()[0]
+        rows = con.execute(
+            "SELECT payload_json, theme FROM cards "
+            "WHERE state IN ('rendered','approved','published') "
+            "AND COALESCE(updated_at, created_at) >= ? "
+            "ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 60", (cutoff,)).fetchall()
+    except Exception:
+        return out
+    for pj, theme in rows:
+        try:
+            pl = json.loads(pj or "{}")
+        except Exception:
+            pl = {}
+        title = pl.get("title") or theme or ""
+        if isinstance(title, dict):
+            title = title.get("ko") or ""
+        for cl in theme_clusters(title):
+            out.setdefault(cl, title)
+    return out
+
+
+def theme_cluster_cooldown(drafts: list, recent_clusters: dict) -> dict:
+    """Theme-CLUSTER recency cooldown — the checker twin of producer's propose-time gate. If a
+    draft's title canonicalizes to a theme cluster (water/…) that AIRED within the short window
+    (recent_clusters from _recent_theme_cluster_hits), it's a re-tread the distinctive-token
+    cooldown misses (different water word, no shared token). Returns {cluster, episode} on a hit,
+    else {}. Spacing nudge (rewrite), not a hard ban."""
+    if not drafts or not recent_clusters:
+        return {}
+    from agents.concept_brainstorm import theme_clusters
+    for c in drafts:
+        t = c.get("title")
+        t = t.get("ko") if isinstance(t, dict) else (t or "")
+        hit = theme_clusters(t) & set(recent_clusters)
+        if hit:
+            cl = sorted(hit)[0]
+            return {"cluster": cl, "episode": recent_clusters[cl]}
+    return {}
 
 
 _SIG_MIN_LEN = 4         # distinctive compound noun; 3-char tokens (패션쇼/레오가) too generic
@@ -472,6 +527,11 @@ def fetch_macro_context(con, days: int | None = None) -> dict:
         # must fall within. Cheap (title-only); see distinctive_theme_cooldown.
         "published_corpus": _published_corpus(con, int(os.getenv("PUBLISHED_CORPUS_N", "500"))),
         "cooldown_recent": _recent_rendered_signatures(con, int(os.getenv("THEME_COOLDOWN_DAYS", "14"))),
+        # PD 2026-12-02 theme-CLUSTER cooldown input: clusters (water/…) aired in the SHORT window
+        # (3d), canonicalized so 수영장/바다/계곡 count as one '물' theme the token cooldown misses.
+        "theme_cluster_recent": _recent_theme_cluster_hits(
+            con, int(os.getenv("THEME_CLUSTER_COOLDOWN_DAYS",
+                               os.getenv("RF_THEME_COOLDOWN_DAYS", "3")))),
     }
     _CACHE[key] = ctx
     log.info("macro context: %d recent eps, %d perf rows, %d comments",
@@ -791,6 +851,31 @@ def run_reviewer(drafts: list, ctx: dict, lane: str, progress_cb=None) -> dict:
                 verdict["macro_notes"] = (verdict.get("macro_notes") or "") + f" [theme-cooldown:{cd['token']}]"
                 log.info("reviewer theme-cooldown → fail (token=%s df=%d ep=%s)",
                          cd["token"], cd["df"], cd["episode"])
+        # PD 2026-12-02 theme-CLUSTER cooldown (the checker twin of producer's propose gate). The
+        # token cooldown above compares surface words, so a water re-tread under a different word
+        # (수영장 → 바다 → 계곡) slips it — exactly the "쿨다운이 물/수영 못 잡음" PD flagged. Canonicalize
+        # the title to its theme CLUSTER and nudge a rewrite if that cluster aired within the SHORT
+        # window (3d). Spacing, not a ban — after the window the theme is welcome again (seasonal
+        # revisits fine). THEME_CLUSTER_COOLDOWN=0 reverts; _DAYS tunes the window.
+        if os.getenv("THEME_CLUSTER_COOLDOWN", "1") != "0":
+            try:
+                tcc = theme_cluster_cooldown(drafts, ctx.get("theme_cluster_recent") or {})
+            except Exception as e:
+                tcc = {}
+                log.info("theme-cluster cooldown skipped: %s", e)
+            if tcc.get("cluster"):
+                _tc_days = os.getenv("THEME_CLUSTER_COOLDOWN_DAYS",
+                                     os.getenv("RF_THEME_COOLDOWN_DAYS", "3"))
+                od = (f"테마 쿨다운(묶음): 이 제목은 최근 {_tc_days}일 내 공개된 「{tcc['episode'][:24]}」와 "
+                      f"같은 '{tcc['cluster']}' 테마다 — 물놀이/수영/수영장/바다/계곡은 전부 한 테마라 장소·"
+                      f"단어만 바꿔도 시청자에겐 '또 그거'다. 영구 금지가 아니라 {_tc_days}일 간격만 두는 것 — "
+                      f"이번엔 완전히 다른 테마(간식·장난·나들이·낮잠·새 물건 탐험 등)로 바꿔라.")
+                verdict["pass"] = False
+                verdict["rewrite_directive"] = (
+                    (verdict["rewrite_directive"] + " " if verdict["rewrite_directive"] else "") + od)
+                verdict["macro_notes"] = (verdict.get("macro_notes") or "") + f" [theme-cluster-cooldown:{tcc['cluster']}]"
+                log.info("reviewer theme-cluster cooldown → fail (cluster=%s ep=%s)",
+                         tcc["cluster"], tcc["episode"])
         if progress_cb:
             extra = ""
             if vo["comparable"]:

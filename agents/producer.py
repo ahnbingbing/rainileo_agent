@@ -1146,6 +1146,33 @@ def _av_kickless_meta_hit(concept: dict) -> "str | None":
     return m.group(0) if m else None
 
 
+def _recent_theme_clusters(target: dt.date, days: int) -> dict:
+    """PD 2026-12-02: {theme-cluster → most-recent theme string} for episodes that AIRED
+    (scheduled/rendered/uploaded) in the last `days` days, STRICTLY before `target`. Used by
+    the THEME-CLUSTER cooldown in both lanes — a cluster (water/…) that aired within the window
+    is spaced out for `days` days, then welcome again. LANE-AGNOSTIC on purpose: to the viewer
+    "또 수영이다" whether the prior water episode was RF or AV. Strictly-before-today so a day's
+    own siblings don't false-trigger here (intra-batch dedup covers that). Cheap; no LLM."""
+    from agents import concept_brainstorm as _cbt
+    out: dict = {}
+    try:
+        con = _db()
+        for (_th, _d) in con.execute(
+                "SELECT theme, date FROM cards WHERE state!='archived' AND theme IS NOT NULL "
+                "AND date >= ? AND date < ? "
+                "AND (youtube_video_id IS NOT NULL OR output_video_path IS NOT NULL "
+                "     OR uploaded=1) ORDER BY date DESC",
+                ((target - dt.timedelta(days=max(1, days))).isoformat(),
+                 target.isoformat())).fetchall():
+            for _cl in _cbt.theme_clusters(_th):
+                out.setdefault(_cl, _th)
+        if os.getenv("PRODUCER_DB_REUSE", "1") == "0":
+            con.close()
+    except Exception as e:
+        log.warning("recent-theme-cluster lookup failed: %s", e)
+    return out
+
+
 def propose_concepts(target: dt.date, context: dict, style_filter: str | None = None,
                      progress_cb: ProgressCb = None) -> list[dict]:
     """Generate 1-2 video concepts.
@@ -1223,6 +1250,11 @@ def propose_concepts(target: dt.date, context: dict, style_filter: str | None = 
                 context["arc_directive"] = (context.get("arc_directive") or "") + "\n" + _xb
         except Exception as e:
             log.warning("av exclude_concepts inject failed: %s", e)
+        # PD 2026-12-02: self-heal feedback-learning — fold the AVOIDANCE note into the directive
+        # the AV Writer/Director always reads, so recent recurring failures are avoided upfront.
+        _sh_av = context.get("selfheal_avoidance")
+        if _sh_av:
+            context["arc_directive"] = (context.get("arc_directive") or "") + "\n\n" + str(_sh_av)
         # PD 2026-06-14: brainstorm storylines and let the reviewer (YouTube-audience lens)
         # pick the winner BEFORE the expensive render — the reviewer gates the IDEA, not the
         # finished $40-50 video. The winning storyline seeds the Writer. CONCEPT_BRAINSTORM=0
@@ -1376,6 +1408,46 @@ def propose_concepts(target: dt.date, context: dict, style_filter: str | None = 
                             good = [_backfill_av_set_anchor(c, style_filter) for c in _rg]
                 except Exception as e:
                     log.warning("AV concept-dedup gate failed: %s", e)
+            # PD 2026-12-02: AV THEME-CLUSTER cooldown (same machinery as RF). The lexical gate
+            # above compares surface tokens; a water/간식/etc. theme that recurs under a different
+            # word slips it. Canonicalize to the theme cluster and re-propose once if it aired in
+            # the LAST N DAYS (lane-agnostic: RF water yesterday also silences AV water today —
+            # "또 수영이다"). Spacing for N days, not a ban. RF_THEME_COOLDOWN=0 reverts both.
+            if (good and os.getenv("RF_THEME_COOLDOWN", "1") == "1"
+                    and "[테마쿨다운]" not in (context.get("arc_directive") or "")):
+                try:
+                    from agents import concept_brainstorm as _cbt
+                    _win = max(1, int(os.getenv("RF_THEME_COOLDOWN_DAYS", "3")))
+                    _recent_cl = _recent_theme_clusters(target, _win)
+                    _tcd = []
+                    if _recent_cl:
+                        for c in good:
+                            _cc = _cbt.theme_clusters(c.get("title") or c.get("theme") or "",
+                                                      c.get("logline") or "")
+                            _hit = _cc & set(_recent_cl)
+                            if _hit:
+                                _tcd.append((c.get("title"), sorted(_hit),
+                                             _recent_cl[sorted(_hit)[0]]))
+                    if _tcd:
+                        if progress_cb:
+                            _cls = sorted({cl for _t, cls, _v in _tcd for cl in cls})
+                            progress_cb(f":ocean: AV 테마쿨다운 — 최근 {_win}일 내 나간 테마"
+                                        f"({', '.join(_cls)}) {len(_tcd)}건 → 다른 테마로 재작성")
+                        _vs = "; ".join(f"'{t}' ↔ 최근 '{v}' (같은 테마: {', '.join(cls)})"
+                                        for t, cls, v in _tcd)
+                        context["arc_directive"] = (
+                            (context.get("arc_directive") or "")
+                            + f"\n\n[테마쿨다운] 위 컨셉이 최근 {_win}일 안에 나간 회차와 같은 테마 묶음"
+                            "(물놀이/수영/바다는 전부 '물' 한 테마)이다 — 이 테마는 최근 나갔으니 이번엔 "
+                            f"다른 테마로 새로 짜라. 영구 금지가 아니라 {_win}일 간격만 두는 것:\n" + _vs)
+                        _retry = propose_concepts_v2(
+                            target, context, style_filter=style_filter,
+                            progress_cb=progress_cb) or []
+                        _rg = [c for c in _retry if (c.get("cuts") or [])]
+                        if _rg:
+                            good = [_backfill_av_set_anchor(c, style_filter) for c in _rg]
+                except Exception as e:
+                    log.warning("AV theme-cooldown gate failed: %s", e)
             return good
         except Exception as e:
             log.warning("writer_director failed (%s) — falling back to legacy", e)
@@ -4505,6 +4577,11 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
                 "\n\n## 아래는 자산 풀/컨텍스트(JSON) — asset_id·길이·trim·comp 등 기계값. "
                 "'무엇이 실존하는가'는 위 존재맵이 ground truth다:\n" + user)
         _cam_voice = ""
+    # PD 2026-12-02: self-heal feedback-learning — prepend the AVOIDANCE note (recent recurring
+    # terminal failures) so the Writer steers away from the failing shape from its first draft.
+    _sh_av = (context or {}).get("selfheal_avoidance")
+    if _sh_av:
+        user = str(_sh_av).strip() + "\n\n" + user
     # PD 2026-06-06: feed the showrunner directive (rolling ~1-month season plan
     # + what already aired across BOTH lanes) so the writer BUILDS the unified
     # arc. NOTE: arc is a POST-UPLOAD concern — arc.py functions no-op while
@@ -4936,6 +5013,49 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
             _fb = ("[재탕검증] 아래 컨셉이 최근 공개된 회차와 사실상 같은 이야기(핵심 소재·사건이 "
                    "겹침)다. 장소·클립만 바꾼 재탕은 금지 — 겹친 소재 자체를 피하고 완전히 다른 "
                    "사건·활동·앵글로 새로 짜라:\n" + _vs
+                   + (("\n\n[이전 피드백]\n" + prior_feedback) if prior_feedback else ""))
+            return _propose_realfootage_singlepass(target, context, progress_cb,
+                                                   prior_feedback=_fb)
+    # PD 2026-12-02: deterministic THEME-CLUSTER cooldown. The dedup gate above compares
+    # SURFACE tokens, so water concepts that say 수영장 vs 바다 vs 계곡 물놀이 share no token
+    # and sail through — water RF shipped 12-01 "수영장 탐험" then 12-02 "수영장 입수 풀코스"
+    # (back-to-back), and 11-11 ran THREE water episodes in one day. realfootage_concept.md's
+    # "물놀이·수영 모티프 피하라" is a SOFT rule the Writer ignores (소프트룰은 샌다). So
+    # canonicalize to the THEME CLUSTER and SPACE it by a SHORT recency window: block a cluster
+    # only if it aired in the LAST N DAYS (PD 2026-12-02: "물을 아예 막으면 안 돼 — 3일 동안만").
+    # NOT the coarse exclude_concepts set (that spans weeks → near-ban). After the window the
+    # theme is welcome again (seasonal revisits are fine). "[테마쿨다운]" bounds the retry.
+    # RF_THEME_COOLDOWN=0 reverts; RF_THEME_COOLDOWN_DAYS (default 3) sets the window.
+    if (os.getenv("RF_THEME_COOLDOWN", "1") == "1"
+            and "[테마쿨다운]" not in prior_feedback):
+        _win = max(1, int(os.getenv("RF_THEME_COOLDOWN_DAYS", "3")))
+        _tc_dups: list = []
+        try:
+            from agents import concept_brainstorm as _cbt
+            _recent_cl = _recent_theme_clusters(target, _win)
+            if _recent_cl:
+                for c in concepts:
+                    _cc = _cbt.theme_clusters(c.get("title") or c.get("theme") or "",
+                                              c.get("logline") or "")
+                    _hit = _cc & set(_recent_cl)
+                    if _hit:
+                        _tc_dups.append((c.get("title", ""), sorted(_hit),
+                                         _recent_cl[sorted(_hit)[0]]))
+        except Exception as e:
+            log.warning("RF theme-cooldown check failed: %s", e)
+            _tc_dups = []
+        if _tc_dups:
+            _cls = sorted({cl for _t, cls, _v in _tc_dups for cl in cls})
+            if progress_cb:
+                progress_cb(f":ocean: 테마쿨다운 — 최근 {_win}일 내 나간 테마({', '.join(_cls)}) "
+                            f"{len(_tc_dups)}건 → 다른 테마로 재작성")
+            _vs = "; ".join(f"'{t}' ↔ 최근 '{v}' (같은 테마: {', '.join(cls)})"
+                            for t, cls, v in _tc_dups)
+            _fb = (f"[테마쿨다운] 아래 컨셉이 최근 {_win}일 안에 이미 나간 회차와 **같은 테마 묶음**"
+                   "(예: 물놀이/수영/바다/계곡은 전부 '물' 한 테마다 — 장소·단어만 달라도 시청자에겐 "
+                   f"또 수영이다)이다. 이 테마는 **최근 {_win}일 안에** 나갔으니 이번엔 **다른 테마**"
+                   "(간식·장난·나들이·낮잠·새 물건 탐험·상호작용 등)로 새로 짜라. 영구 금지가 아니라 "
+                   f"{_win}일 간격만 두는 것 — 이 테마 소재밖에 없는 날이 아니면 피하라:\n" + _vs
                    + (("\n\n[이전 피드백]\n" + prior_feedback) if prior_feedback else ""))
             return _propose_realfootage_singlepass(target, context, progress_cb,
                                                    prior_feedback=_fb)

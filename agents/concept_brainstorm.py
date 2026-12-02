@@ -560,6 +560,33 @@ def _concept_gag_collision(cand: dict, exclude: list[dict], *, df_max: int | Non
     return {"collision": False}
 
 
+# ── Theme-cluster cooldown (PD 2026-12-02) ──────────────────────────────────
+# The lexical/gag dedup gates compare SURFACE tokens, so two swimming episodes that say
+# "수영장" vs "바다" vs "계곡 물놀이" share NO distinctive token and both sail through — water
+# RF shipped on back-to-back days (12-01 "수영장 탐험" / 12-02 "수영장 입수 풀코스") and 11-11
+# ran THREE water episodes in one day. realfootage_concept.md already says "물놀이·수영 반복
+# 모티프 최근에 나왔으면 피하라", but that is a SOFT prompt rule the Writer ignores — the
+# project's recurring lesson (소프트룰은 샌다 → 결정론). So canonicalize a concept to its THEME
+# CLUSTER and enforce a recency COOLDOWN: a cluster that aired recently is SPACED OUT, not
+# banned (PD 2026-07-14 seasonal revisits are fine — this is spacing, not a veto). Extensible
+# map; water is the first cluster. Bare "물" is deliberately EXCLUDED (물그릇/물건/선물 false
+# positives) — only water-PLAY tokens. Substring match (수영장 ⊃ 수영), ASCII lowercased.
+THEME_CLUSTERS: dict[str, tuple[str, ...]] = {
+    "water": ("수영", "물놀이", "물장구", "바다", "해변", "해수욕", "수영장", "풀장", "물장난",
+              "분수", "계곡", "개울", "호수", "물가", "물속", "입수", "개헤엄", "풍덩", "워터",
+              "swim", "water", "pool", "beach", "ocean", "splash", "paddl"),
+    # Future clusters add ONE line each (간식/eating, 낮잠/nap, 산책/walk) — same machinery.
+}
+
+
+def theme_clusters(*texts: str) -> set[str]:
+    """Canonical theme-cluster name(s) a concept's text belongs to (water/…). Substring
+    match so 수영장 ⊃ 수영, 계곡 물놀이 → water. Empty when no cluster keyword present —
+    most concepts carry NO cluster, so this is a narrow, high-precision signal."""
+    blob = " ".join(t for t in texts if t).lower()
+    return {name for name, kws in THEME_CLUSTERS.items() if any(k in blob for k in kws)}
+
+
 def _is_redundant_vs_batch(cand: dict, exclude: list[dict]) -> dict:
     """Same-batch concept-dedup gate: is `cand` substantially the SAME episode as a
     sibling already locked into today's batch? Substance = premise/motif/set/punchline,

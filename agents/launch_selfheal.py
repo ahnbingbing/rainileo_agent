@@ -470,6 +470,33 @@ def run_with_selfheal(target: dt.date, *, max_rounds: int = 3,
                     cap(f":mag: [self-heal] {slot} {lane} 진단: "
                         f"{diag.get('root_cause', '?')[:120]} "
                         f"→ {diag.get('fix_file', '?')}:{diag.get('fix_function', '?')}")
+                    # PD 2026-12-02: feedback-learning loop. Record this terminal failure so the
+                    # NEXT batch's proposer avoids the shape (soft, 1..N-1) — and when the SAME
+                    # class recurs >= SELFHEAL_ESCALATE_AT times, STOP nudging and escalate LOUDLY
+                    # that it needs a deterministic pipeline fix ("바로"), not another soft nudge.
+                    if os.getenv("SELFHEAL_FEEDBACK", "1") != "0":
+                        try:
+                            from agents import selfheal_feedback as _shf
+                            _rc = _shf.record(target, lane, slot, cat,
+                                              root_cause=str(diag.get("root_cause") or ""))
+                            _esc_at = int(os.getenv("SELFHEAL_ESCALATE_AT", "3"))
+                            if _rc["count"] >= _esc_at:
+                                _ln = ("AV" if lane == "ai_vtuber" else "RF")
+                                cap(f":rotating_light: [self-heal] ‼️ **{_ln} `{cat}` 실패가 최근 "
+                                    f"{_rc['count']}회 반복** — 소프트 회피로 안 풀린다. "
+                                    f"**파이프라인 결정론 보강 필요(바로)**: "
+                                    f"{diag.get('fix_file', '?')}:{diag.get('fix_function', '?')}. "
+                                    f"self-heal은 이 클래스에 더 이상 소프트 넛지를 넣지 않음.")
+                                try:
+                                    from agents.progress_log import log_progress
+                                    log_progress("selfheal", f"ESCALATION {_ln} {cat} ×{_rc['count']} "
+                                                 f"(최근 {os.getenv('SELFHEAL_FEEDBACK_WINDOW_DAYS','14')}일) "
+                                                 f"— 결정론 보강 필요: {diag.get('fix_file','?')}:"
+                                                 f"{diag.get('fix_function','?')}")
+                                except Exception:
+                                    pass
+                        except Exception as _se:
+                            log.warning("selfheal_feedback record failed: %s", _se)
 
     failed = [(l, h) for (l, h) in want if (l, h) not in done]
     ap = None
@@ -496,6 +523,22 @@ def run_with_selfheal(target: dt.date, *, max_rounds: int = 3,
         _empties = ", ".join(f"{h} {_lbl(l)}" for (l, h) in failed)
         lines.insert(1, f":rotating_light: *빈 슬롯 {len(failed)}개 — 손수정 필요*: {_empties} "
                         f"(self-heal이 {_rounds}회 시도 후 junk 대신 비움)")
+    # PD 2026-12-02: standing ESCALATIONS — failure classes that recurred past the threshold and
+    # need a DETERMINISTIC pipeline fix (soft avoidance proven insufficient). Surfaced in EVERY
+    # digest, not just the run that tipped it, so a chronic failure can't fade into one old line.
+    if os.getenv("SELFHEAL_FEEDBACK", "1") != "0":
+        try:
+            from agents import selfheal_feedback as _shf
+            _escs = _shf.escalations()
+            for _e in _escs:
+                _eln = "AV" if _e["lane"] == "ai_vtuber" else ("RF" if _e["lane"] == "real_footage" else _e["lane"])
+                _thm = f" · 테마: {', '.join(_e['themes'])}" if _e.get("themes") else ""
+                lines.insert(1 if not failed else 2,
+                             f":rotating_light: *파이프라인 보강 필요* — `{_eln} {_e['category']}` "
+                             f"최근 {_e['count']}회 반복(소프트 회피 중단). 결정론 게이트/스키마로 고쳐야 함"
+                             + (f" — {_e['root_cause'][:120]}" if _e.get("root_cause") else "") + _thm)
+        except Exception as _ee:
+            log.warning("selfheal escalations surface failed: %s", _ee)
     for (l, h), v in done.items():
         lines.append(f"  ✅ {h} {_lbl(l)} — `{v.get('video_id', '-')}` "
                      f"(공개 {v.get('publish_at', '?')})")

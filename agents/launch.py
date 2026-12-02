@@ -534,6 +534,22 @@ def launch_pipeline(target: dt.date, *,
             log.warning("pre-batch vis_phash backfill skipped: %s", e)
 
     context = _gather_context(con, target)
+    # PD 2026-12-02: self-heal feedback-learning loop (read side). Inject the AVOIDANCE note
+    # built from recent terminal self-heal failures (classes that recurred but haven't hit the
+    # escalation threshold) so THIS batch's proposer steers away from the failing shape from its
+    # first draft. Classes AT the threshold are NOT nudged here — they surface as escalations in
+    # the self-heal summary (needing a deterministic fix, not another nudge). ctx=dict(context)
+    # per slot propagates it to every slot. Best-effort; never blocks the batch.
+    if os.getenv("SELFHEAL_FEEDBACK", "1") != "0":
+        try:
+            from agents import selfheal_feedback as _shf
+            _av_note = _shf.avoidance_note()
+            if _av_note:
+                context["selfheal_avoidance"] = _av_note
+                if progress_cb:
+                    progress_cb(":brain: 자가치유 피드백 — 최근 반복 실패 모양을 이번 제안에 회피 주입")
+        except Exception as _e:
+            log.warning("selfheal avoidance inject failed: %s", _e)
     # WAL so parallel slots (each its own connection) don't lock each other.
     try:
         con.execute("PRAGMA journal_mode=WAL")
