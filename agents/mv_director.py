@@ -39,16 +39,25 @@ log = logging.getLogger("agents.mv_director")
 # duplicated here. Moving this call off PD's hands and into the Director is §4.11's spine ("the
 # human stops being the only gate"); the Director may set drop_canonical itself, and this is the
 # deterministic FLOOR so the decision is never left to the LLM alone (prefer deterministic).
+# EXPLICIT face-intimacy phrasings only — two pets' faces drawn together in a non-frontal way.
+# Deliberately narrow: a bare "side by side" describes any composition (paws on a wheel, dancers),
+# so it is NOT here — only "faces side by side". Narrow-but-right beats broad-and-whack-a-mole (§4.14-②).
 _INTIMACY = ("cheek", "nuzzl", "nose to nose", "nose-to-nose", "noses touch", "forehead",
-             "face to face", "faces close", "faces together", "kiss", "snuggl", "cuddl",
-             "뺨", "얼굴 맞", "얼굴을 맞", "코 비비", "코비비", "부비", "입맞")
+             "face to face", "faces close", "faces together", "faces side by side",
+             "kiss", "snuggl", "cuddl", "뺨", "얼굴 맞", "얼굴을 맞", "코 비비", "코비비", "부비", "입맞")
 
 
 def _derive_drop_canonical(cut: dict) -> bool:
-    """True for a tight-face intimacy CU (see note above). ECU/WS/MS/insert → False."""
+    """True for a tight-face intimacy CU — two pets' faces sharing a close frame in a non-frontal
+    way (cheek-to-cheek, faces side by side) that the frontal/medium 2-shot canonical fights. A CU
+    where the pets face/gaze at the CAMERA is frontal = the canonical pose, so the anchor HELPS →
+    not dropped. ECU/WS/MS/insert → False (see module note). The Director may also set drop_canonical
+    explicitly; this floor is the conservative net for the clearest cases, never the ceiling."""
     if (cut.get("shot_size") or "").upper() != "CU":
         return False
     t = f"{cut.get('still_prompt', '')} {cut.get('action', '')}".lower()
+    if "camera" in t:
+        return False  # pets to-camera = frontal; canonical aligns, don't drop
     return any(k in t for k in _INTIMACY)
 
 
