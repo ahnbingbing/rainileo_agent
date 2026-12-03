@@ -95,7 +95,12 @@ VLM_PHYSICS_CHECKS = [
     "a body or object FLOATS or fuses unnaturally in a way the intended scene did NOT call for",
 ]
 VLM_FIDELITY_CHECKS = [
-    "the black French bulldog has grown a TAIL — she is TAILLESS; any visible tail on her is a fatal defect",
+    # Asymmetric on purpose (geo-grounding lesson: a pixel model may REFUTE but must not ASSERT from "
+    # absence): only a tail plainly visible ON THE DOG counts — never assume one when her rear is hidden.
+    "the black tailless French bulldog has a CLEARLY VISIBLE tail growing from HER OWN rump — she must "
+    "be tailless. Flag ONLY a tail you can plainly see on the DOG; do NOT flag when her rear is turned "
+    "away, out of frame, cropped, or ambiguous, and NEVER mistake the orange CAT's tail (the cat "
+    "correctly HAS a tail) for the dog's",
     "the black dog's white blaze is TOO THICK/WIDE, or her chest white is an oversized bib — it must read as a "
     "THIN pencil-width blaze with only small chin/chest/paw white",
     "the black dog has the HEAVY thick-cheeked standard-bulldog build instead of her SLENDER fine-boned face "
