@@ -70,26 +70,57 @@ def manifest_path(slug: str) -> Path:
     return mv_dir(slug) / "manifest.json"
 
 
+def _catalog_themes() -> list[str]:
+    """Past MV/song themes from the human-maintained catalog `notes/songs_catalog.md` (PD's source of
+    truth — one row per song, kept precisely to stop repeated-theme proposals). The slot scan below
+    only sees mv_producer runs (mv01~04, mv_ryamor); every PRE-pipeline / scratch MV (랴니 리안나,
+    간식파티, 우다다, 산책냥 …) lives ONLY in this catalog, so without reading it freshness/diversity is
+    blind to them and discovery can re-propose a theme we already made. Kill-switch MV_PAST_CATALOG=0."""
+    if os.getenv("MV_PAST_CATALOG", "1") == "0":
+        return []
+    try:
+        lines = (ROOT / "notes" / "songs_catalog.md").read_text().splitlines()
+    except Exception:
+        return []
+    out: list[str] = []
+    for ln in lines:
+        if not ln.lstrip().startswith("|"):
+            continue
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        if len(cells) < 2:
+            continue
+        title = cells[0].replace("*", "").strip()
+        theme = cells[1].strip()
+        if not title or not theme or title == "제목" or theme == "주제":
+            continue
+        if set(theme) <= set("-: ") or set(title) <= set("-: "):  # markdown separator row
+            continue
+        out.append(f"{theme} ({title})")
+    return out
+
+
 def _past_mv_themes(exclude_slug: str) -> list[str]:
-    """Themes/titles of MVs already made (sibling mv*/manifest.json with a chosen concept).
-    Feeds discovery's exclude-block so new concepts don't keep converging on the same
-    '두 식구 집 안 일상 케미' — without this, each MV is blind to its predecessors."""
+    """Themes/titles of MVs already made. Feeds discovery's exclude-block so new concepts don't keep
+    converging on the same theme — without this, each MV is blind to its predecessors. Unions two
+    sources: the mv_producer slot scan (data/tmp/mv/*) AND the catalog (every scratch/pre-pipeline MV)."""
     out: list[str] = []
     root = ROOT / "data" / "tmp" / "mv"
-    if not root.exists():
-        return out
-    for d in sorted(root.iterdir()):
-        if not d.is_dir() or d.name == exclude_slug:
-            continue
-        try:
-            m = json.loads((d / "manifest.json").read_text())
-        except Exception:
-            continue
-        chosen = (m.get("concept") or {}).get("chosen") or {}
-        theme, title = chosen.get("theme"), chosen.get("title")
-        if theme:
-            out.append(f"{theme}" + (f" ({title})" if title else ""))
-    return out
+    if root.exists():
+        for d in sorted(root.iterdir()):
+            if not d.is_dir() or d.name == exclude_slug:
+                continue
+            try:
+                m = json.loads((d / "manifest.json").read_text())
+            except Exception:
+                continue
+            chosen = (m.get("concept") or {}).get("chosen") or {}
+            theme, title = chosen.get("theme"), chosen.get("title")
+            if theme:
+                out.append(f"{theme}" + (f" ({title})" if title else ""))
+    out.extend(_catalog_themes())
+    # de-dup, preserve order
+    seen: set[str] = set()
+    return [t for t in out if not (t in seen or seen.add(t))]
 
 
 def new_manifest(slug: str, *, theme: str | None = None, genre_lane: str | None = None) -> dict:
