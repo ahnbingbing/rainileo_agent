@@ -1522,6 +1522,38 @@ def generate_manifests(card: dict, assets: list[dict], style: str,
             src_dur = a.get("duration_sec")
             if src_dur:
                 td = min(td, max(0.5, float(src_dur) - ts))
+            # PD 2026-12-03: DETERMINISTIC segment-shift — lockstep with the selection rescue and
+            # the Giri clip-reuse gate. Selection KEEPS a recently-published long clip expecting its
+            # trim to land in a FREE (unused) window, but that relied on the Writer choosing a
+            # non-overlapping trim_start — a SOFT prompt rule it ignores (the cut arrives with no
+            # trim_start → plays the clip head, the SAME window the live episode used → Giri
+            # _clip_reuse_gate caps ≤5; this is the 12/5 23:00 5/10 root). Enforce the free window
+            # here instead of trusting the Writer: if this clip is live in a recent publish and the
+            # current window overlaps a used one, shift trim_start to a free window and PERSIST it on
+            # the concept cut so the render AND the reviewer gate read the same (non-overlapping)
+            # window. >min-age only (a <min-age clip is whole-blocked by the gate — a shift can't
+            # save it). Gated on the SAME RF_SEGMENT_RESCUE flag so the three stages never drift.
+            if (os.getenv("RF_SEGMENT_RESCUE", "1") == "1" and src_dur and td > 0
+                    and (a.get("asset_id") or cc.get("asset_id"))):
+                try:
+                    from agents.producer import (_live_published_rf_segments as _lps,
+                                                 _live_published_rf_assets as _lpa,
+                                                 _free_trim_start as _fts)
+                    _aid2 = a.get("asset_id") or cc.get("asset_id")
+                    _minage = int(os.getenv("RF_SEGMENT_RESCUE_MIN_AGE_DAYS", "3"))
+                    with sqlite3.connect(str(ROOT / "data" / "agent.db")) as _c2:
+                        _recent = _lpa(_c2, days=_minage)       # <min-age → whole-block, don't shift
+                        _wins = [] if _aid2 in _recent else (_lps(_c2).get(_aid2) or [])
+                    if _wins and any(min(ts + td, _e) - max(ts, _s) >= 1.0 for (_s, _e) in _wins):
+                        _ns = _fts(float(src_dur), _wins, min(td, float(src_dur)))
+                        if _ns is not None and abs(_ns - ts) > 0.01:
+                            log.info("RF segment-shift: %s trim_start %.1f→%.1f (free window, "
+                                     "reuse-gate lockstep)", _aid2, ts, _ns)
+                            ts = _ns
+                            td = min(td, max(0.5, float(src_dur) - ts))
+                            cc["trim_start"] = ts   # persist: render + Giri gate read the free window
+                except Exception as _e:
+                    log.warning("RF segment-shift skipped: %s", _e)
             src_entry = {
                 "source": fp,
                 "trim_start": ts,
