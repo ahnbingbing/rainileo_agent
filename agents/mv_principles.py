@@ -101,10 +101,13 @@ VLM_FIDELITY_CHECKS = [
     "be tailless. Flag ONLY a tail you can plainly see on the DOG; do NOT flag when her rear is turned "
     "away, out of frame, cropped, or ambiguous, and NEVER mistake the orange CAT's tail (the cat "
     "correctly HAS a tail) for the dog's",
-    "the black dog's white blaze is TOO THICK/WIDE, or her chest white is an oversized bib — it must read as a "
-    "THIN pencil-width blaze with only small chin/chest/paw white",
-    "the black dog has the HEAVY thick-cheeked standard-bulldog build instead of her SLENDER fine-boned face "
-    "(narrow cheeks, fine muzzle)",
+    # Her real chest marking is a GENEROUS white bib — do NOT flag a normal/full chest patch as 'too
+    # thick' (that over-correction shrank it to a thin sliver, PD 2026-12-03). Flag only white that
+    # DRIFTS onto the solid-black nape/shoulders/back, or a marking that plainly contradicts the reference.
+    "the black dog's white markings DRIFT onto areas that must stay solid black (the nape, shoulders, "
+    "or back), or clearly contradict the reference photo's markings",
+    "the black dog is clearly STOCKY/BROAD and over-muscled — heavier than a normal compact French "
+    "bulldog (a normal compact frenchie with natural full cheeks is correct; do NOT flag that as a defect)",
     "a pet wears a human-like SMILE / grin / anthropomorphic cartoon face instead of a real candid animal "
     "expression (pet emotion is eye-acting only, never a smile)",
     "the image reads as CGI / 3D-render / illustration instead of a PHOTOREAL photograph of real animals",

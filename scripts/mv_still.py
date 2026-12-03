@@ -37,10 +37,10 @@ LEO = ("a photorealistic orange tabby cat — dark M-stripe forehead, cream chee
        "chartreuse yellow-green eyes, pink nose, one orange cat tail")
 RYA = ("a photorealistic small black FEMALE French bulldog, NO TAIL — compact healthy build (not "
        "whippet-thin, not stocky-broad), flat brachycephalic face, smooth upright bat ears with no fur "
-       "tufts. Her white markings are SMALL and understated like the real dog: a THIN pencil-width white "
-       "blaze up the muzzle (never a thick or wide stripe), a little white chin, and only a SMALL narrow "
-       "white chest patch — NOT a big white bib spreading across the chest; white toe tips; nape, "
-       "shoulders, and whole back solid black")
+       "tufts. Her white markings match the real dog in the reference photo: a white blaze up the muzzle, "
+       "a white chin, and a CLEAR GENEROUS white chest bib (a real, prominent chest marking — do NOT "
+       "shrink it to a thin sliver), white toe tips; the white stays on the chest and does not spread "
+       "onto the nape, shoulders, or back, which are solid black")
 # Ryani anatomy guard (§6): she is spayed female — gpt-image must not add male anatomy on splay/belly poses.
 RYA_ANAT = "Ryani's underbelly is smooth featureless black fur, no genitalia."
 # Cat-tail continuity guard: gpt-image renders Leo's tail as a SEPARATE floating object or drapes it on
