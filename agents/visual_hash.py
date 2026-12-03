@@ -54,14 +54,22 @@ _VIDEO_FRAME_POS = (0.2, 0.4, 0.6, 0.8)
 NEAR_DUP = int(os.getenv("VIS_PHASH_NEARDUP", "108"))
 
 
+# Process-wide budget for GCS fetches during phash resolution. The backfill can face a
+# large backlog (≈150 unhashed clips) and fetching them ALL from GCS inline would add
+# minutes to every batch — worsening the very 90-min launch timeout we fight elsewhere.
+# Cap the fetches per process so the backlog drains over several runs (and the nightly
+# backfill), while a batch never pays more than N network pulls. VIS_PHASH_GCS_FETCH_MAX.
+_GCS_FETCH_BUDGET = [None]  # lazily initialised to the cap on first use
+
+
 def _resolve(file_path: str) -> Path | None:
     """assets.file_path may be relative to ROOT or absolute.
 
     GCS-first fetch (parity with the render / tagging paths): on the VM fresh
     slack/icloud clips live only in GCS. Without this the vis_phash backfill
     reports every fresh clip as ``skipped_missing`` and never computes a visual
-    hash → the visual-dedup cooldown has nothing to work with. Kill-switch
-    VIS_PHASH_GCS_FETCH=0.
+    hash → the visual-dedup cooldown has nothing to work with. Fetches are capped
+    per process (see _GCS_FETCH_BUDGET). Kill-switch VIS_PHASH_GCS_FETCH=0.
     """
     if not file_path:
         return None
@@ -76,9 +84,12 @@ def _resolve(file_path: str) -> Path | None:
             lp = _gcs.local_path(str(p))
             if lp and Path(lp).exists():
                 return Path(lp)
-            if _gcs.enabled():
+            if _GCS_FETCH_BUDGET[0] is None:
+                _GCS_FETCH_BUDGET[0] = max(0, int(os.getenv("VIS_PHASH_GCS_FETCH_MAX", "40")))
+            if _gcs.enabled() and _GCS_FETCH_BUDGET[0] > 0:
                 got = _gcs.download_to(str(p))
                 if got and Path(got).exists():
+                    _GCS_FETCH_BUDGET[0] -= 1
                     return Path(got)
         except Exception:
             pass
