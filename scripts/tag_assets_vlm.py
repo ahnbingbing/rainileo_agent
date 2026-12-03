@@ -147,7 +147,13 @@ def _call_gemini_vision(image_path: Path, captured_iso: str | None = None) -> di
     """
     from google import genai as _genai
     from google.genai import types as _types
-    from PIL import Image
+    from PIL import Image, ImageFile
+    # Tolerate a slightly-truncated JPEG (the real "0 tagged" cause on the VM: fresh photos
+    # fetch fine from GCS but miss their final bytes — "image file is truncated (N bytes not
+    # processed)" — and PIL hard-fails by default, skipping the asset). A 120-byte tail loss
+    # doesn't change the pet/scene content VLM reads. TAG_ALLOW_TRUNCATED=0 restores strict PIL.
+    if os.getenv("TAG_ALLOW_TRUNCATED", "1") != "0":
+        ImageFile.LOAD_TRUNCATED_IMAGES = True
 
     api_key = os.environ.get("GOOGLE_API_KEY")
     if not api_key:

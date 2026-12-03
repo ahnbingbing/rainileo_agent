@@ -88,7 +88,11 @@ def _resolve(file_path: str) -> Path | None:
 def _phash_image(path: Path) -> str | None:
     try:
         import imagehash
-        from PIL import Image, ImageOps
+        from PIL import Image, ImageOps, ImageFile
+        # Match the tagging path: a slightly-truncated JPEG still hashes fine (content is intact
+        # bar a few tail bytes) rather than being dropped as skipped_missing/failed.
+        if os.getenv("TAG_ALLOW_TRUNCATED", "1") != "0":
+            ImageFile.LOAD_TRUNCATED_IMAGES = True
         with Image.open(path) as im:
             im = ImageOps.exif_transpose(im).convert("RGB")
             return str(imagehash.phash(im, hash_size=_HASH_SIZE))
