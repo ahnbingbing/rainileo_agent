@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 
 from agents.llm_cascade import call_text_cascade
@@ -28,6 +29,27 @@ from agents.concept_brainstorm import _character_facts
 from agents.mv_principles import MV_PRINCIPLES
 
 log = logging.getLogger("agents.mv_director")
+
+# ── per-cut canonical-anchor decision (§4.15 C_promptmirror) ──────────────────────────
+# The per-MV canonical ref is a frontal/medium 2-shot. As a gpt-image edit anchor it LOCKS the
+# recurring prop/set + pet identity — great where the prop is the subject (WS/MS) — but it FIGHTS
+# an intimate face close-up: the still comes out medium/frontal instead of cheek-to-cheek (c16).
+# So a tight-face intimacy CU drops the anchor. ECU (an eye/detail that fills the frame) does NOT
+# fight it → keep. Rear views are dropped downstream in one place (mv_still.is_rear_view) — not
+# duplicated here. Moving this call off PD's hands and into the Director is §4.11's spine ("the
+# human stops being the only gate"); the Director may set drop_canonical itself, and this is the
+# deterministic FLOOR so the decision is never left to the LLM alone (prefer deterministic).
+_INTIMACY = ("cheek", "nuzzl", "nose to nose", "nose-to-nose", "noses touch", "forehead",
+             "face to face", "faces close", "faces together", "kiss", "snuggl", "cuddl",
+             "뺨", "얼굴 맞", "얼굴을 맞", "코 비비", "코비비", "부비", "입맞")
+
+
+def _derive_drop_canonical(cut: dict) -> bool:
+    """True for a tight-face intimacy CU (see note above). ECU/WS/MS/insert → False."""
+    if (cut.get("shot_size") or "").upper() != "CU":
+        return False
+    t = f"{cut.get('still_prompt', '')} {cut.get('action', '')}".lower()
+    return any(k in t for k in _INTIMACY)
 
 
 def direct_cuts(concept: dict, lyrics_data: dict, rf_weight: str = "rf_heavy",
@@ -172,6 +194,9 @@ def direct_cuts(concept: dict, lyrics_data: dict, rf_weight: str = "rf_heavy",
         '  "clip_query": "[cut_type=rf일 때만] 라이브러리에서 이 순간을 찾을 영어 검색어(구체 동작+주인공, 예: \\"black French bulldog lying with legs splayed in a frog stretch\\")",\n'
         '  "still_prompt": "[cut_type=av일 때만] gpt-image-2용 장면 묘사(영어, ONE concise sentence — 포즈·구도·색·배경)",\n'
         '  "motion_prompt": "[cut_type=av일 때만] Seedance i2v용 — 무엇이 어떻게 움직이는지(영어, ONE short phrase)",\n'
+        '  "drop_canonical": false,   // 친밀 얼굴 CU(두 펫 뺨/코 맞댐 같은 intimacy 클로즈업)에만 true. '
+        "정면·미디엄 캐노니컬 2샷 레퍼가 그 친밀 구도를 이겨 medium/정면으로 나오기 때문(§4.15). "
+        "ECU(눈 디테일)·WS/MS(차/세트가 주역)는 false로 두어 캐노니컬 유지.\n"
         '  "is_killpoint": false\n'
         "}.\n"
         "간결하게. 위 {art_direction, scenes, cuts} JSON 오브젝트만 출력.")
@@ -210,9 +235,15 @@ def direct_cuts(concept: dict, lyrics_data: dict, rf_weight: str = "rf_heavy",
         # (a cut with no valid scene would otherwise lose its location/time token in the still).
         if scenes and c.get("scene_id") not in scene_ids:
             c["scene_id"] = scenes[0]["scene_id"]
+        # Canonical-anchor decision: honor the Director's explicit drop, OR floor it deterministically
+        # for a tight-face intimacy CU (so a forgotten flag still drops the anchor — §4.15). The floor
+        # is kill-switchable (MV_DROP_CANONICAL_FLOOR=0 → Director/manual only).
+        floor = _derive_drop_canonical(c) if os.getenv("MV_DROP_CANONICAL_FLOOR", "1") != "0" else False
+        c["drop_canonical"] = bool(c.get("drop_canonical")) or floor
         cuts.append(c)
-    log.info("mv_director: %d cuts / %d scenes, art_direction=%s",
-             len(cuts), len(scenes), bool(art_direction))
+    n_drop = sum(1 for c in cuts if c.get("drop_canonical"))
+    log.info("mv_director: %d cuts / %d scenes, art_direction=%s, drop_canonical=%d",
+             len(cuts), len(scenes), bool(art_direction), n_drop)
     return cuts, art_direction, scenes
 
 

@@ -74,6 +74,40 @@ MV_PRINCIPLES = """\
 """
 
 
+# ── VLM still-inspector checks (the PIXEL-level mirror of principles 3/4/8) ────────────
+# The deterministic check_* gates read PROMPT TEXT; they catch a prompt that NAMES a defect
+# (both pets in a solo cut, "smile"). They are blind to a model that DREW the defect despite a
+# clean prompt — a grown tail, a too-thick blaze, a chunky non-slender face, a CGI cartoon look,
+# a foreign dog. Those live in the pixels, so only a VLM can see them. These lists are that
+# inspector's eyes, kept HERE so the principle and its enforcement stay one source (lockstep).
+#
+# Two rules the phrasing obeys:
+#   • SCENE-AGNOSTIC — never name a specific set (no "the car", "steering wheel LEFT"); a shared
+#     constant that assumes one MV's world leaks that world into every other MV (§4.15추가,
+#     C_sharedconstleak). Per-MV geometry is the canonical IMAGE's job, not this text's.
+#   • INTENT-AWARE — flag only UNINTENDED breakage; the inspector is given the cut's intended scene
+#     so deliberate surrealism (a flying prop, light trails, a stylised road) is never a defect.
+VLM_PHYSICS_CHECKS = [
+    "DUPLICATED or GHOSTED parts — a doubled head, an extra limb, a second faint body, an afterimage smear",
+    "wrong relative SCALE — a pet shrunken, ballooned, or warped (the dog is only slightly bigger than "
+    "the cat); a baby/miniature pet where a normal one belongs",
+    "a body part (tail, ear, paw, head) MERGED into or clipping THROUGH a prop, panel, wall, or the background",
+    "a body or object FLOATS or fuses unnaturally in a way the intended scene did NOT call for",
+]
+VLM_FIDELITY_CHECKS = [
+    "the black French bulldog has grown a TAIL — she is TAILLESS; any visible tail on her is a fatal defect",
+    "the black dog's white blaze is TOO THICK/WIDE, or her chest white is an oversized bib — it must read as a "
+    "THIN pencil-width blaze with only small chin/chest/paw white",
+    "the black dog has the HEAVY thick-cheeked standard-bulldog build instead of her SLENDER fine-boned face "
+    "(narrow cheeks, fine muzzle)",
+    "a pet wears a human-like SMILE / grin / anthropomorphic cartoon face instead of a real candid animal "
+    "expression (pet emotion is eye-acting only, never a smile)",
+    "the image reads as CGI / 3D-render / illustration instead of a PHOTOREAL photograph of real animals",
+    "an animal OTHER than the one black tailless frenchie and the one orange tabby cat appears (a foreign "
+    "dog or animal), OR a cut meant to show a single pet shows more than that one pet",
+]
+
+
 # ── setting vocabulary (for the RF setting-grounding check) ───────────────────────────
 # A beat's lyric/action asserts a SETTING; the matched clip's scene must not contradict it.
 _OUTDOOR = ("눈", "눈밭", "눈길", "설경", "첫눈", "산책", "골목", "거리", "공원", "들판", "야외", "밖",

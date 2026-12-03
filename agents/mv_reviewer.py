@@ -56,11 +56,11 @@ def review(m: dict, *, past_themes: list[str] | None = None) -> dict:
     if _on("FRESHNESS"):
         P.check_concept_freshness(m, past_themes, report)
 
-    # Optional VLM layer (OFF by default — adds cost/latency). When enabled it would check each AV
-    # still visually: solo cut shows exactly ONE animal, Ryani has NO tail + slender face + correct
-    # markings, Leo is an orange tabby. The deterministic checks above catch the generation-time root
-    # causes (prompt names both pets, etc.); this would catch a model that drifts despite a clean
-    # prompt. Wire via agents.openai_vision when the cost is justified.
+    # Optional VLM layer (OFF by default — adds a paid call per still). The deterministic checks above
+    # read PROMPT TEXT; they catch a prompt that NAMES a defect but are blind to what the model DREW.
+    # This layer SEES the pixels: a grown tail, a too-thick blaze, a chunky non-slender face, a CGI
+    # look, a foreign animal, or the recurring prop/set drifting from the canonical (the arXiv
+    # star-shaped verify step). Enable with MV_REVIEW_VLM=1; implemented in agents/mv_physics_gate.
     if _on("VLM") and os.getenv("MV_REVIEW_VLM", "0") == "1":
         try:
             _vlm_still_checks(m, report)
@@ -88,7 +88,47 @@ def summary(report: dict) -> str:
 
 # ── optional VLM still checks (off by default; see note above) ────────────────────────
 def _vlm_still_checks(m: dict, report: dict) -> None:
-    """Visual confirmation of the character-lock + solo-animal-count principles on AV stills.
-    Stub hook: enable with MV_REVIEW_VLM=1 and implement against agents.openai_vision. Kept separate
-    so the deterministic core never depends on a paid call."""
-    raise NotImplementedError("VLM still-review layer not wired yet (MV_REVIEW_VLM=1 reserved)")
+    """Read-only visual inspection of each AV still (physics / fidelity / canonical-drift), the
+    pixel-level mirror of principles 3/4/8. Runs agents.mv_physics_gate.inspect_still per still and
+    score-caps on what PD catches by hand: HIGH anomaly (grown tail, foreign animal, duplicated
+    parts, CGI look) → cap 5; MEDIUM (blaze/build drift, canonical drift) → cap 6. Kept separate so
+    the deterministic core never depends on a paid call. Canonical comparison is skipped for cuts
+    that intentionally drop the anchor (rear/tight-face — §4.15)."""
+    from pathlib import Path
+
+    from agents import mv_physics_gate as G
+    from agents.mv_producer import ROOT, mv_dir
+
+    slug = m.get("slug")
+    if not slug:
+        return
+    out_dir = mv_dir(slug) / "stills"
+    if not out_dir.exists():
+        return
+    canonical_ref = m.get("canonical_ref")
+    if canonical_ref and not os.path.isabs(canonical_ref):
+        canonical_ref = str(ROOT / canonical_ref)
+
+    highs: list[str] = []
+    meds: list[str] = []
+    for c in m.get("cuts", []):
+        if c.get("still_strategy") == "real_footage" or c.get("cut_type") == "rf":
+            continue
+        vs = sorted(out_dir.glob(f"{c['tag']}_v*.png"))
+        if not vs:
+            continue
+        intended = (c.get("still_prompt") or c.get("action") or "").strip()
+        canon = canonical_ref if G._canonical_applies(c) else None
+        verdict = G.inspect_still(str(vs[-1]), intended=intended, canonical_path=canon)
+        for a in verdict.get("anomalies", []):
+            sev = (a.get("severity") or "").lower()
+            issue = f"{c['tag']}: {a.get('issue', '')}"
+            if sev == "high":
+                highs.append(issue)
+            elif sev == "medium":
+                meds.append(issue)
+
+    if highs:
+        P._cap(report, 5, "VLM 결함(심각) — " + " · ".join(highs[:6]))
+    elif meds:
+        P._cap(report, 6, "VLM 결함(마킹/드리프트) — " + " · ".join(meds[:6]))
