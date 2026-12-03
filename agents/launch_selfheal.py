@@ -169,6 +169,37 @@ def diagnose_failure(category: str, logtext: str, target: dt.date,
                 d["diag_warning"] = (
                     f"⚠️ 진단이 지목한 파일 `{fix_file}`이 저장소에 없음 — LLM 환각 가능성 "
                     f"높음. root_cause를 코드/로그로 재검증하고 지목 경로를 그대로 믿지 말 것.")
+        # PD 2026-12-03: deterministic pool-exhaustion OVERLAY. For RF content/giri/no-concept
+        # failures the LLM fix_file hallucinates (e.g. agents/real_footage_storyteller.py, which
+        # does not exist). The REAL, measured bottleneck is almost always the cooldown/filter stack
+        # over-thinning the eligible pool — and it is logged as explicit counters. Extract those
+        # deterministically and, when present, override the guess with a REAL file + the measured
+        # numbers so the escalation is actionable instead of a fabricated path. SELFHEAL_DETERMINISTIC_DIAG=0 reverts.
+        if os.getenv("SELFHEAL_DETERMINISTIC_DIAG", "1") != "0" and category in (
+                "content_gutted", "giri_fail", "no_concept"):
+            parts, theme_hit = [], False
+            for key, pat, label in (
+                ("motif", r"ending motif.*?blocked (\d+) clips", "장면-모티프 쿨다운 {v}클립 차단"),
+                ("clip", r"clip cooldown: seeded (\d+)", "클립 쿨다운 {v}제외"),
+                ("avail", r"dropped (\d+) unavailable", "가용불가 {v}드롭"),
+                ("tag", r"Done: 0 tagged, (\d+) errors", "신선 태깅 {v}실패(인입 고갈)"),
+                ("theme", r"theme-cooldown → fail \(token=(\S+)", "구별-테마 쿨다운(token={v})"),
+                ("floor", r"cooldown left only (\d+) clips", "쿨다운 후 {v}클립(<floor)"),
+            ):
+                m = re.search(pat, logtext)
+                if m:
+                    parts.append(label.format(v=m.group(1)))
+                    theme_hit = theme_hit or key == "theme"
+            if parts:
+                d["measured_bottleneck"] = "; ".join(parts)
+                d["root_cause"] = ("[측정] 신선/가용 풀이 쿨다운·필터로 과잉 축소 → 유효 컷 부족: "
+                                   + "; ".join(parts) + ". (LLM 추정 fix_file 대신 로그 측정치)")
+                d["fix_file"] = "agents/reviewer_macro.py" if theme_hit else "agents/launch.py"
+                d["fix_function"] = ("distinctive_theme_cooldown / scene-motif·pool 고갈-인지 완화")
+                d["fix_file_exists"] = True
+                d["low_confidence"] = False
+                d["deterministic"] = True
+                d.pop("diag_warning", None)
         return d
     except Exception as e:
         return {"category": category, "root_cause": f"(LLM diagnose failed: {e})"}

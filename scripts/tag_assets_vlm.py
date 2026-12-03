@@ -262,7 +262,24 @@ def analyze_asset(asset: dict, dry_run: bool = False) -> dict | None:
     if not fp.is_absolute():
         fp = ROOT / fp
     if not fp.exists():
-        log.warning("File not found: %s", fp)
+        # GCS-first fetch (parity with the render path's _ensure_local): on the VM,
+        # fresh slack/icloud clips live only in GCS, not on local disk. Without this,
+        # the whole pre-batch tagging pass fails ("0 tagged, N errors") and fresh
+        # inventory never becomes usable → starves the RF pool. Kill-switch TAG_GCS_FETCH=0.
+        if os.getenv("TAG_GCS_FETCH", "1") == "1":
+            try:
+                from icloud import gcs as _gcs
+                lp = _gcs.local_path(str(fp))
+                if lp and Path(lp).exists():
+                    fp = Path(lp)
+                elif _gcs.enabled():
+                    got = _gcs.download_to(str(fp))
+                    if got and Path(got).exists():
+                        fp = Path(got)
+            except Exception as _e:
+                log.warning("gcs tag fetch failed for %s: %s", fp, _e)
+    if not fp.exists():
+        log.warning("File not found (after GCS attempt): %s", fp)
         return None
 
     # For videos, extract a frame

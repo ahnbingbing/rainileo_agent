@@ -55,13 +55,34 @@ NEAR_DUP = int(os.getenv("VIS_PHASH_NEARDUP", "108"))
 
 
 def _resolve(file_path: str) -> Path | None:
-    """assets.file_path may be relative to ROOT or absolute."""
+    """assets.file_path may be relative to ROOT or absolute.
+
+    GCS-first fetch (parity with the render / tagging paths): on the VM fresh
+    slack/icloud clips live only in GCS. Without this the vis_phash backfill
+    reports every fresh clip as ``skipped_missing`` and never computes a visual
+    hash → the visual-dedup cooldown has nothing to work with. Kill-switch
+    VIS_PHASH_GCS_FETCH=0.
+    """
     if not file_path:
         return None
     p = Path(file_path)
     if not p.is_absolute():
         p = ROOT / p
-    return p if p.exists() else None
+    if p.exists():
+        return p
+    if os.getenv("VIS_PHASH_GCS_FETCH", "1") == "1":
+        try:
+            from icloud import gcs as _gcs
+            lp = _gcs.local_path(str(p))
+            if lp and Path(lp).exists():
+                return Path(lp)
+            if _gcs.enabled():
+                got = _gcs.download_to(str(p))
+                if got and Path(got).exists():
+                    return Path(got)
+        except Exception:
+            pass
+    return None
 
 
 def _phash_image(path: Path) -> str | None:

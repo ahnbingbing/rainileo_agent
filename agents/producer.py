@@ -4024,6 +4024,7 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
     cooldown: set[str] = set()
     _cool_sessions: set[str] = set()
     _visual_cool: set[str] = set()
+    _pool_exhausted = False  # set when the cooldown safety-floor relax fires (genuine starvation)
     try:
         _con = _db()
         cooldown = _recently_used_rf_assets(_con)
@@ -4154,6 +4155,7 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
                 progress_cb(f":snowflake: {_cool_lbl} 클립 "
                             f"{before - len(filtered)}개 제외 (쿨다운{_vmsg})")
         else:
+            _pool_exhausted = True
             log.warning("cooldown left only %d clips (<6) — relaxing", len(filtered))
             if progress_cb:
                 progress_cb(f":warning: 쿨다운 후 클립 부족({len(filtered)}개) — 완화 적용")
@@ -5069,7 +5071,21 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
         except Exception as e:
             log.warning("RF theme-cooldown check failed: %s", e)
             _tc_dups = []
-        if _tc_dups:
+        if _tc_dups and _pool_exhausted and os.getenv("RF_THEME_COOLDOWN_EXHAUST_WAIVE", "1") != "0":
+            # Exhaustion demote (PD 2026-12-03): the eligible pool was already relaxed to its
+            # floor (<6 fresh clips). Forcing a theme-rewrite here just re-proposes into the SAME
+            # depleted pool → same theme back, burning the batch clock and ending in a weak Giri
+            # render or an empty slot. A same-theme spacing violation beats an empty slot, so under
+            # genuine starvation demote the cooldown to ADVISORY and let the concept through,
+            # stamping it so the macro-reviewer (checker) waives in lockstep. RF_THEME_COOLDOWN_EXHAUST_WAIVE=0 reverts.
+            _cls = sorted({cl for _t, cls, _v in _tc_dups for cl in cls})
+            log.info("RF theme-cooldown WAIVED under pool exhaustion (clusters=%s) — advisory only", _cls)
+            if progress_cb:
+                progress_cb(f":ocean: 테마쿨다운 완화(풀 고갈) — 최근 {_win}일 테마({', '.join(_cls)})이나 "
+                            f"신선 풀 부족으로 이번만 통과(빈 슬롯 방지)")
+            for _c in concepts:
+                _c["_pool_exhausted"] = True
+        elif _tc_dups:
             _cls = sorted({cl for _t, cls, _v in _tc_dups for cl in cls})
             if progress_cb:
                 progress_cb(f":ocean: 테마쿨다운 — 최근 {_win}일 내 나간 테마({', '.join(_cls)}) "

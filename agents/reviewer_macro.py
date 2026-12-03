@@ -845,6 +845,13 @@ def run_reviewer(drafts: list, ctx: dict, lane: str, progress_cb=None) -> dict:
         # AFTER the vhash overrides and is NOT subject to the fresh-footage pass-override — a
         # different clip of the SAME distinctive-recent 소재 still reads as "또 그거" to a viewer.
         # THEME_COOLDOWN=0 reverts; THEME_COOLDOWN_DAYS / _DISTINCTIVE_MAX tune it.
+        # PD 2026-12-03: lockstep with the generator's exhaustion waiver. When the producer
+        # relaxed the clip pool to its floor (<6 fresh), it stamped the concept _pool_exhausted
+        # and let a same-theme concept through rather than empty the slot. The checker must honor
+        # that — otherwise it re-fails exactly what the generator could not avoid ("못 맞추면 빔").
+        # Under exhaustion both theme cooldowns demote to ADVISORY. RF_THEME_COOLDOWN_EXHAUST_WAIVE=0 reverts.
+        _exhausted = (os.getenv("RF_THEME_COOLDOWN_EXHAUST_WAIVE", "1") != "0"
+                      and any((d or {}).get("_pool_exhausted") for d in (drafts or [])))
         if os.getenv("THEME_COOLDOWN", "1") != "0":
             try:
                 cd = distinctive_theme_cooldown(
@@ -853,7 +860,11 @@ def run_reviewer(drafts: list, ctx: dict, lane: str, progress_cb=None) -> dict:
             except Exception as e:
                 cd = {}
                 log.info("theme cooldown skipped: %s", e)
-            if cd.get("token"):
+            if cd.get("token") and _exhausted:
+                verdict["macro_notes"] = ((verdict.get("macro_notes") or "")
+                                          + f" [theme-cooldown-waived-exhausted:{cd['token']}]")
+                log.info("reviewer theme-cooldown WAIVED under pool exhaustion (token=%s)", cd["token"])
+            elif cd.get("token"):
                 _cd_days = os.getenv("THEME_COOLDOWN_DAYS", "14")
                 od = (f"구별-테마 쿨다운: '{cd['token']}'은(는) 최근 {_cd_days}일 내 공개된 "
                       f"「{cd['episode'][:24]}」와 같은 '구별되는 소재'다(전체 코퍼스 {cd['df']}편에만 "
@@ -877,7 +888,11 @@ def run_reviewer(drafts: list, ctx: dict, lane: str, progress_cb=None) -> dict:
             except Exception as e:
                 tcc = {}
                 log.info("theme-cluster cooldown skipped: %s", e)
-            if tcc.get("cluster"):
+            if tcc.get("cluster") and _exhausted:
+                verdict["macro_notes"] = ((verdict.get("macro_notes") or "")
+                                          + f" [theme-cluster-cooldown-waived-exhausted:{tcc['cluster']}]")
+                log.info("reviewer theme-cluster cooldown WAIVED under pool exhaustion (cluster=%s)", tcc["cluster"])
+            elif tcc.get("cluster"):
                 _tc_days = os.getenv("THEME_CLUSTER_COOLDOWN_DAYS",
                                      os.getenv("RF_THEME_COOLDOWN_DAYS", "3"))
                 od = (f"테마 쿨다운(묶음): 이 제목은 최근 {_tc_days}일 내 공개된 「{tcc['episode'][:24]}」와 "

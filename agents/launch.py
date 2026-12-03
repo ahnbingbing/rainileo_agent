@@ -681,18 +681,60 @@ def launch_pipeline(target: dt.date, *,
                 _counts = _Counter(s for s in _end_sigs[:_win] if s)
                 _over = {sig for sig, c in _counts.items() if c >= _need}
                 if _over:
-                    _blocked = 0
+                    # EXEMPT never-used clips from the block (PD 2026-12-03). "home|rest|both" is
+                    # the single most common scene, so blocking EVERY match (462 clips on 12/5) also
+                    # strips the FRESH/never-used inventory — the one scarce resource. This launch-
+                    # level exclude is upstream of (and not relaxable by) producer's fresh floors, so
+                    # a blocked never-used clip can't be re-admitted → the 3rd slot inherits a gutted
+                    # pool and empties. Ending-diversity only needs to steer AWAY from re-used clips;
+                    # never-used clips are novel by definition, so keep them. Block only ever-used
+                    # matches. RF_SCENE_MOTIF_EXEMPT_NEVERUSED=0 restores the block-all behavior.
+                    # "ever used" = any asset appearing in a non-archived card's cuts (the real,
+                    # all-time usage history) ∪ the durable usage ledger (orphan-safe). NB the
+                    # ledger ALONE is unreliable here — it only began recording 2026-11-26 (≈41
+                    # ids) while the card history holds ~1700; keying off the ledger alone would
+                    # mislabel ~99% of clips "never-used" and silently disable the whole block.
+                    _ever_used: set[str] = set()
+                    _exempt_on = os.getenv("RF_SCENE_MOTIF_EXEMPT_NEVERUSED", "1") != "0"
+                    if _exempt_on:
+                        try:
+                            for (_pj,) in _con.execute(
+                                "SELECT payload_json FROM cards WHERE payload_json IS NOT NULL "
+                                "AND state!='archived'").fetchall():
+                                try:
+                                    for _cut in (_json.loads(_pj or "{}").get("cuts") or []):
+                                        for _k in ("asset_id", "secondary_asset_id"):
+                                            if _cut.get(_k):
+                                                _ever_used.add(_cut[_k])
+                                except Exception:
+                                    continue
+                            for _u in _con.execute(
+                                "SELECT DISTINCT asset_id FROM video_clip_usage").fetchall():
+                                if _u[0]:
+                                    _ever_used.add(_u[0])
+                        except Exception:
+                            _ever_used = set()
+                    # Guard: if we somehow failed to load a usage history, DON'T exempt (fall back
+                    # to block-all) — exempting on an empty set would disable the cooldown entirely.
+                    if not _ever_used:
+                        _exempt_on = False
+                    _blocked = _exempt = 0
                     for (_aid2, _lt, _ac, _fs, _sc) in _con.execute(
                         "SELECT asset_id, location_type, activity, focus_subject, subjects_csv "
                         "FROM assets WHERE kind IN ('video','photo')").fetchall():
-                        if _aid2 not in batch_used_assets and \
-                                _scene_sig(_lt, _ac, _fs, _sc) in _over:
-                            batch_used_assets.add(_aid2); _blocked += 1
+                        if _aid2 in batch_used_assets or _scene_sig(_lt, _ac, _fs, _sc) not in _over:
+                            continue
+                        if _exempt_on and _aid2 not in _ever_used:
+                            _exempt += 1          # never-used → keep it, don't starve the pool
+                            continue
+                        batch_used_assets.add(_aid2); _blocked += 1
                     log.info("scene-motif cooldown: ending motif(s) %s over-used (%d/%d recent) "
-                             "→ blocked %d clips", sorted(_over), _need, _win, _blocked)
+                             "→ blocked %d clips (exempted %d never-used)",
+                             sorted(_over), _need, _win, _blocked, _exempt)
                     if progress_cb:
                         progress_cb(f":no_entry: 장면-모티프 쿨다운 — 최근 엔딩 {sorted(_over)} "
-                                    f"과다({_need}/{_win}) → {_blocked}개 클립 차단(다른 엔딩 유도)")
+                                    f"과다({_need}/{_win}) → {_blocked}개 차단"
+                                    + (f"(신선 {_exempt}개 보존)" if _exempt else ""))
         except Exception as e:
             log.warning("scene-motif cooldown skipped: %s", e)
 
@@ -1045,6 +1087,18 @@ def launch_pipeline(target: dt.date, *,
     by_lane: dict[str, list[str]] = {}
     for lane, hhmm in assignments:
         by_lane.setdefault(lane, []).append(hhmm)
+
+    # PD 2026-12-03: rotate the RENDER-ATTEMPT order per day so the last slot isn't always the
+    # same one. Slots run sequentially within a lane and the pool/batch-clock deplete down the
+    # list, so a fixed order structurally starves the final slot (23:00 was empty every batch:
+    # it inherited the thinnest pool AND ran past the 90-min wall). Rotating by day-ordinal
+    # spreads that cost evenly across slots over the week. Publish TIMES are unaffected — they
+    # come from each hhmm via publish_at_for(), not list position. RF_SLOT_ROTATE=0 reverts.
+    if os.getenv("RF_SLOT_ROTATE", "1") != "0":
+        for _lane, _slots in by_lane.items():
+            if len(_slots) > 1:
+                _rot = target.toordinal() % len(_slots)
+                by_lane[_lane] = _slots[_rot:] + _slots[:_rot]
 
     def _run_lane(lane: str, slots: list[str]) -> list[dict]:
         out = []
