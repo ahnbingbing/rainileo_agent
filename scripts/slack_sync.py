@@ -336,6 +336,19 @@ def ingest_media(con: sqlite3.Connection, client, msg: dict,
             "ingested_iso, pd_notes) VALUES (?, 'slack', ?, ?, ?, datetime('now'), ?)",
             (asset_id, kind, str(rel), captured.isoformat(), human_desc or None),
         )
+        # PD 2026-12-03: mirror the downloaded media to GCS at ingest. Slack clips used to land
+        # on local disk + DB only — so once the local copy was pruned the asset became an ORPHAN
+        # (a DB row with no retrievable bytes): the VM's GCS-first fetch found nothing, pre-batch
+        # VLM tagging reported "0 tagged / GCS both missing", and the clip was unusable for render.
+        # GCS is the asset source of truth (every other media path mirrors here), so a slack clip
+        # must too, regardless of which host ingested it. Best-effort, non-fatal. SLACK_GCS_MIRROR=0 reverts.
+        if os.getenv("SLACK_GCS_MIRROR", "1") != "0":
+            try:
+                from icloud import gcs as _gcs
+                if _gcs.enabled() and not _gcs.upload(str(local)):
+                    log.warning("slack ingest: GCS mirror failed for %s (local only)", asset_id)
+            except Exception as _e:
+                log.warning("slack ingest: GCS mirror skipped for %s: %s", asset_id, _e)
         inserted += 1
     if not dry_run:
         con.commit()
