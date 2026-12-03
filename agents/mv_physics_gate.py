@@ -80,8 +80,11 @@ def inspect_still(img_path: str, *, intended: str, canonical_path: str | None = 
         "You are a strict inspector of an AI-generated film still. The intended subjects are exactly TWO "
         "real pets: one small BLACK TAILLESS French bulldog (female, slender fine-boned face, a THIN white "
         "blaze + small chin/chest/paw white) and one ORANGE TABBY cat (slightly smaller than the dog).\n\n"
-        f"INTENDED scene for this shot (deliberate creative choices — never flag these):\n{intended or '(none given)'}\n\n"
-        "Flag ONLY clear, UNINTENDED defects from this list:\n" + checklist + "\n")
+        f"INTENDED scene for this shot (CONTEXT so you don't mistake deliberate creative choices for "
+        f"errors — this is NOT a spec to match; do NOT flag any scene/background/style/composition "
+        f"mismatch between the image and this text):\n{intended or '(none given)'}\n\n"
+        "Flag ONLY clear, UNINTENDED defects drawn from the list below — report NOTHING that is not "
+        "one of these (no scene/style/framing commentary):\n" + checklist + "\n")
     if use_canonical:
         prompt += (
             "\nThe SECOND image is the CANONICAL REFERENCE. The still (first image) must MATCH it for the two "
