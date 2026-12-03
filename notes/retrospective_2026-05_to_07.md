@@ -3179,6 +3179,31 @@ Giri-거울을 지어 **PD를 게이트에서 빼라** — 이게 cli_quality_dr
 
 세션 전말·라이브: 「첫눈 오는 날」 WIITFUkf8pY(공개). 신규 `agents/mv_principles.py`·`agents/mv_reviewer.py`.
 
+### §4.11 추가 — C_checkereyes: 체커에게 '규칙'을 줬어도 '눈'이 없으면 못 잡는다 (2026-12-03, MV 파이프라인 P1/P2)
+§4.11의 MV Giri는 결함을 **반복 클래스**로 일반화했지만 그 체커는 매니페스트의 **프롬프트 텍스트만** 읽는다 —
+"둘 다 지칭", "smile"처럼 결함을 **이름으로 부르는 프롬프트**는 잡아도, 프롬프트는 깨끗한데 **모델이 그려버린**
+결함(무꼬리에 꼬리가 자람·블레이즈가 두꺼움·슬렌더 아닌 통통한 볼·CGI 만화체·외래 동물 난입·반복 소품/세트가
+드리프트)은 못 본다. 그것들은 **픽셀에** 산다. 즉 §4.11은 체커의 *규칙*을 세웠지만 그 defect 클래스엔 체커의
+*눈*이 없었다 — PD가 매 MV 프레임QC로 손수 잡던 바로 그 축들이다.
+
+- **근본:** 결정론 텍스트 게이트와 시각 결함은 **서로 다른 감각기관**이다. "규칙이 있는데 왜 또 터지나"의 답이
+  "규칙이 약해서"가 아니라 **"체커가 그 클래스를 애초에 볼 수 없어서"**일 수 있다. 랴니 블레이즈 두께 가드는
+  mv_still 프롬프트에 *있었는데도* gpt-image가 미준수했고(§4.14-⑦ "가드-존재-미준수"), 텍스트 체커는 그 미준수를
+  영원히 못 본다 — 픽셀을 읽는 눈(VLM)만이 본다.
+- **Fix(해법은 이미 잡혀 있었다 — 새 메커니즘이 아니다):** 컷간 drift의 arXiv 해법(§4.13: star-shaped 캐노니컬 +
+  VLM 검증·재앵커)과 코드까지 완성돼 있던 `mv_physics_gate`가 **이미 존재**했다. 진짜 일은 ①그 게이트의 **차
+  하드코딩을 걷어내기**(§4.15추가 sharedconstleak의 재발 — 한 MV의 세계를 가정한 공유 상수가 모든 MV로 샌다 →
+  scene-agnostic `inspect_still`: physics+fidelity+canonical-drift, 캐노니컬을 *이미지*로 넘겨 대조하는 게 논문의
+  verify 단계) ②**죽은 스텁을 배선**(`mv_reviewer._vlm_still_checks` NotImplementedError→구현, high→cap5/medium→6,
+  `MV_REVIEW_VLM=0` 기본OFF) ③캐노니컬-드롭 판단을 **PD 손에서 Director로** 옮기기(P2: `drop_canonical` emit +
+  tight-face intimacy CU 결정론 floor `MV_DROP_CANONICAL_FLOOR` — LLM에만 안 맡긴다). 체크 문구는 `mv_principles`에
+  둬서 생성기 프로즈와 **한 소스 lockstep**(§4.11의 drift 구조 방지를 VLM 축에도).
+- **메타(일반화):** 한 레인이 특정 defect 클래스를 계속 ship하면, **"규칙이 있나"뿐 아니라 "체커가 그걸 볼 수
+  있나"**를 물어라 — 텍스트 체커엔 텍스트 결함만 보이고, 시각 결함엔 VLM 눈이 필요하다. 이건
+  giri_pd_mirror_build·§4.11의 다음 겹 = 체커의 *규칙*이 아니라 *감각기관*을 PD와 맞추는 것. (★실 known-bad
+  회귀는 로컬 스틸 prune으로 미뤄 all_auto E2E에 묶음 — 플럼빙은 모킹 스모크로만 증명. "E2E 됐다" 가장 금지
+  §4.14-⑨·no_paid_e2e.) 커밋 0208083.
+
 ## §4.12 C_mvreflock — 레퍼런스는 "프레임단위로 실제 분석"하고, 연속성은 "소품/세팅까지 락"한다 (2026-11-24, 네온 미드나잇 크루즈 MV)
 
 **증상(PD의 연속 프레임 QC):** av_heavy 시티팝 MV(mv04)를 돌리는 내내 PD가 손으로 잡았다 — ①내가 레퍼런스를
