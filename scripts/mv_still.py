@@ -61,7 +61,11 @@ PHOTO = ("Photorealistic cinematic DSLR photograph, real fur and real materials,
          "lighting, NOT cartoon, NOT CGI, NOT illustration. 9:16 vertical.")
 
 LEOP = str(REF / "leo_real.png")
-RYAP = str(REF / "ryani_real.png")
+# PD's confirmed real Ryani (2026-11-25): thinner, neater markings than the old ryani_real.png (which
+# has a WIDE white chest bib). The identity TEXT was tuned to real2 ("SMALL chest patch, THIN blaze")
+# but the edit-ref IMAGE stayed the old big-bib photo — and the image anchor beats the text (§4.15 ②),
+# so every Ryani still inherited the big bib the VLM gate now flags. Point the image at real2 too.
+RYAP = str(REF / "ryani_real2.png")
 
 
 def _refs_and_identity(subject: str) -> tuple[list[str], str]:
