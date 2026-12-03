@@ -37,6 +37,6 @@ lockstep 드리프트)**를 특정해 고쳤다. "신선 부족"은 **금지어*
 - **#2 (내일 아침)**: 12/6 배치 결과 확인 — A1/#1이 배치-레벨에서 빈 슬롯·grind·Giri 반려를 줄였나(STAGE_TIMING 로그 + Giri 사유 읽기). **"신선 부족"으로 오진 금지.**
 - **#4 (측정 후 결정)**: 재제안 grind(카나리 13회 propose/슬롯 ~50분)는 propose 게이트 반복반려 = Writer 소프트룰 누수. 제대로면 **결정론 컨셉-어셈블러**(큰 범위). A1이 이미 완화했을 수 있으니 #2 측정 먼저.
 - ~~#14 deploy.timer 불안정~~ **철회 — 내 오진이었다.** 저널 감사(3h/84회 실행, 실패 0): 타이머가 146412f(21:08)·0f81ad4(21:14)를 **스스로** 배포(smoke PASS). "멈춤"은 내가 푸시 직후 2분 주기 전에 확인→수동 pull_deploy로 앞지른 것(수동 배포는 서비스 저널에 안 남아 "타이머가 안 했다"로 오독). **타이머는 정상 — 고치지 마라(churn).** 교훈 = HEAD 지연을 보면 타이머 탓하기 전 **다음 주기(≤2분) 기다리고 저널 echo("new commit/DEPLOYED/BLOCKED")를 읽어라**(또 하나의 "추측 말고 증거" 사례, 신선부족·Giri품질과 한 과).
-- **#13 (인프라)**: IAP SSH ControlMaster가 gcloud 호스트명에 미적용 → 반복 호출 255. 제대로 설정(이번 세션 내내 방해).
+- ~~#13 IAP SSH ControlMaster~~ **해결·검증 완료(이 세션).** `--dry-run`으로 확인: gcloud는 인스턴스명이 아니라 **`compute.<numeric-id>`** 호스트로 접속 → 처음 쓴 `Host rianileo-brain.*` 블록은 매칭0=멀티플렉싱 전무(255의 진짜 이유). 이 Mac `~/.ssh/config`에 **`Host compute.*` ControlMaster(ControlPersist 600) 영구 설정** → 소켓 재사용 확인(호출1 4.0s→호출2 1.7s, 새 터널0). 비-레포(로컬 dev). 정확한 패턴은 [[vm_ssh_controlmaster]]에 기록.
 - P2 이월: 마일스톤 nightly 활성 확인 · "말없이 통하는" 라이브 before/after · BGM/VLM⇄Writer 합의 플립 · 슬랙 orphan 백필(로컬 남은 클립 GCS 미러).
 - 지난 빈 슬롯(12/4·12/5·12/3 23:00)은 수동 grind 비효율(50분·Giri5) → **#1 적용된 forward 배치가 깨끗이 채우는지 보고** 결정.
