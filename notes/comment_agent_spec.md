@@ -67,8 +67,10 @@ channel's pet-parent / 함미하비 character voice, grounded in the video the c
 BUILT + cron-wired (PD 2026-11-23). `agents/comment_agent.py` finds the un-replied backlog on recent
 PUBLIC uploads (orphans included), auto-posts the SAFE category, and batches the rest into ONE board-
 channel approval digest. Idempotent via the `handled_comments` table (never replies twice, never re-
-spams the same queue). Ran manually once 2026-11-13 (4 posted); now on crontab.vm at 11:30 & 20:30 KST
-(`--post --slack`).
+spams the same queue). Ran manually once 2026-11-13 (4 posted); now on crontab.vm at 08:30, 15:30 &
+22:30 KST (`--post --slack`) — 3×/day (PD 2026-12-04, up from 2× because fans were left waiting up to
+~12h between sweeps and the audience is SEA-majority so comments land round-the-clock; the 22:30 slot
+overlaps SEA prime ~23:00 KST).
 
 - **SAFE scope** (PD 2026-11-23): a SHORT, clearly-positive comment auto-posts — not just emoji but
   simple praise in any language ("Super", "best", "멋져요", "짱", "👏", "💯"). Guarded both ways: a
@@ -83,10 +85,10 @@ spams the same queue). Ran manually once 2026-11-13 (4 posted); now on crontab.v
   대결, 겨울 강가…) while the log read "0 backlog" every run. Fix: `max_videos <= 0` = all public
   videos (default), comments paginated per video. The `total > len(replies)` conservative skip was NOT
   the cause (a full-catalog probe found `skipped_as_truncated=0`).
-- **Deploy gotcha**: `pull_deploy.sh` does NOT reinstall the crontab (only `bootstrap.sh` does). After a
-  crontab.vm edit, run `crontab -u rianileo deploy/crontab.vm` once on the VM for new lines to take
-  effect. The 2026-12-01 fix REQUIRES this reinstall — the installed crontab still carries the old
-  `--max-videos 30`, which overrides the new code default until the crontab is reinstalled.
+- **Deploy** (fixed 2026-12-01, ef03127): `pull_deploy.sh` now reinstalls the crontab automatically
+  when `deploy/crontab.vm` changes in the pull (`crontab <file>`, non-fatal). So a cadence/flag edit to
+  crontab.vm ships with a plain `git push` — no manual `crontab -u rianileo` step. (Before ef03127 only
+  `bootstrap.sh` installed it, which stranded the comment-agent lines and the `--max-videos` default.)
 - Still TODO: pinned first-comment on our own uploads (PD: "아직은 필요 없을 듯"); an interactive
   approve/edit affordance in Slack (v1 digest is read-only — PD acts out-of-band).
 
