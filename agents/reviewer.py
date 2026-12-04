@@ -170,6 +170,19 @@ looks. These are CAPS (a ceiling), not soft notes:
   "무관 클립 나열 — 서로 다른 나들이/날 봉합" and cap ≤6 (verdict ≤ 수정 필요), even if the timeframe is
   captioned. (One real outing shot across a short span — same day, same place — is fine; flag only a
   genuine different-occasion jumble.)
+- **분할 캡션이 한쪽 패널만 설명 — SPLIT MUST BE READ (real_footage, PD 2026-12-04)**: a split-screen
+  cut shows TWO (or more) panels AT ONCE — top/bottom (or triptych/quad). The split only earns its place
+  when it MEANS something the viewer can read: the two pets juxtaposed (반전 매력), or the same subject in
+  varied compositions. So the caption MUST serve the split — it must address what makes the panels belong
+  together (both pets / the contrast / the comparison), NOT narrate only ONE panel while the other goes
+  unexplained. You can SEE the split in the frames: if a panel shows a clearly different subject/action
+  that the caption never acknowledges (e.g. top = dog tug-of-war, bottom = cat rolling, but the caption
+  only says "터그 줄 달라고 시위 중" — the cat panel is silent), the caption does not understand its own
+  edit → flag "분할 캡션이 한쪽 패널만 설명 — 분할의 의미가 캡션에 없음" and cap ≤6 (verdict ≤ 수정 필요).
+  (False-positive guard: a juxtaposition line that frames BOTH panels counts even without naming each pet
+  — "둘이 각자 평화", "그때도 지금도", "랴니는 이러고 레오는 저러고" all READ the split and are FINE;
+  flag only when a panel's distinct subject is plainly ignored. A split where both panels show the SAME
+  moment/subject needs only one line — not a defect.)
 - **역할/루틴 스왑 premise (ai_vtuber)**: the concept must NOT be built on "the two pets
   swap each other's roles/routines" (역할 반전·루틴 체인지·상대 흉내내기·입장 바꾸기). This
   premise recurs and reads stale — the humor should come from each pet's REAL personality

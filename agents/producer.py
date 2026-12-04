@@ -3220,6 +3220,21 @@ def _autocompose_rf_split(concept: dict, progress_cb=None) -> int:
     if panes < 2:
         return 0
     picks = distinct[:panes]
+    # PD 2026-12-04 (AKC_Dj41oH8): a split must MEAN something — the same subject in varied
+    # compositions, or the two pets genuinely juxtaposed. Jamming two UNRELATED solo moments into a
+    # split (there: Ryani-tug ⟂ Leo-roll, different actions) reads as filler, and the caption can't
+    # frame what the panels share. The deterministic composer must honour the SAME bar the manual
+    # Director path already states (director_realfootage.md: "compose a split ONLY when the two clips
+    # genuinely belong on screen together"). When no coherent pairing exists, DON'T split — PD:
+    # "이럴거면 분할 안 하고 한 컷씩 넘기는 게 낫지." RF_SPLIT_MEANINGFUL_GATE=0 restores the old force.
+    if os.getenv("RF_SPLIT_MEANINGFUL_GATE", "1") == "1":
+        _pw = [(c.get("who") or "").lower() for c in picks]
+        _ps = [(c.get("space") or "").lower() for c in picks]
+        _same_subject = len({w for w in _pw if w and w != "both"}) == 1   # one pet, many comps
+        _two_pet = ("leo" in _pw and "ryani" in _pw) or "both" in _pw
+        _one_place = len({s for s in _ps if s}) <= 1                      # same spot → reads intentional
+        if not (_same_subject or (_two_pet and _one_place)):
+            return 0
     primary, extras = picks[0], picks[1:]
     primary["edit_effect"] = {2: "split_vertical", 3: "split_triptych",
                               4: "split_quad"}[panes]
@@ -3236,6 +3251,27 @@ def _autocompose_rf_split(concept: dict, progress_cb=None) -> int:
         primary["duration_seconds"] = round(min(_cap, max(_cur, _cur + _merged_dur * 0.6)), 2)
     except Exception:
         pass
+    # PD 2026-12-04 (AKC_Dj41oH8): the split caption MUST address EVERY panel. The old compose kept
+    # only the primary (top) clip's caption, so the bottom panel went undescribed ("위에 분할만 설명
+    # 하고 아래는 설명도 안 하고"). Mirror the manual Director path (writer_director split_caption):
+    # install a caption that narrates each panel's subject in turn across the split's span, so the
+    # juxtaposition reads and no panel is silent. Lead line per merged clip (its own grounded copy).
+    # RF_SPLIT_PANEL_CAPTION=0 keeps the legacy top-only caption.
+    if os.getenv("RF_SPLIT_PANEL_CAPTION", "1") == "1":
+        def _lead_cap(c):
+            caps = c.get("captions") or []
+            return caps[0] if caps and isinstance(caps[0], dict) else None
+        _panel_caps = [lc for lc in (_lead_cap(p) for p in picks) if lc
+                       and (lc.get("ko") or "").strip()]
+        if len(_panel_caps) >= 2:
+            _pend = float(primary.get("duration_seconds") or 5.0)
+            _span = max(0.1, (_pend - 0.6) / len(_panel_caps))
+            primary["captions"] = [
+                {"start": round(0.3 + i * _span, 2),
+                 "end": round(0.3 + (i + 1) * _span, 2),
+                 "ko": (pc.get("ko") or "").strip(),
+                 "en": (pc.get("en") or "").strip()}
+                for i, pc in enumerate(_panel_caps)]
     # drop the merged extras' standalone cuts (now panels inside the split); primary stays in place
     _merged = {e.get("asset_id") for e in extras}
     concept["cuts"] = [c for c in cuts
