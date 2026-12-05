@@ -72,10 +72,18 @@ spams the same queue). Ran manually once 2026-11-13 (4 posted); now on crontab.v
 ~12h between sweeps and the audience is SEA-majority so comments land round-the-clock; the 22:30 slot
 overlaps SEA prime ~23:00 KST).
 
-- **SAFE scope** (PD 2026-11-23): a SHORT, clearly-positive comment auto-posts — not just emoji but
-  simple praise in any language ("Super", "best", "멋져요", "짱", "👏", "💯"). Guarded both ways: a
-  `_NEGATIVE` gate routes any complaint/negation ("별로", "안 귀여워", "boring", "not …") to approval so
-  a cheery reply never lands on criticism, and questions/sensitive still queue. Err to approval when unsure.
+- **SAFE scope** (PD 2026-11-23, widened 2026-12-04): a SHORT, clearly-positive comment auto-posts.
+  The positive vocab now covers the audience's real languages — KO/EN plus Indonesian/Malay
+  ("lucu", "imut", "gemes", "bagus", "keren"), Vietnamese ("dễ thương", "đáng yêu"), Spanish/
+  Portuguese ("lindo", "hermoso", "fofo"), Japanese ("かわいい"), and a few high-confidence Thai/
+  Tagalog/Turkish/Arabic/Russian words — because the SEA-majority audience (Indonesia ~50%) wrote
+  praise the old KO/EN-only vocab shunted to the approval queue (it "wasn't auto-replying"). The
+  reply itself already speaks the commenter's language (`_SYS`), so only this gate was the gap.
+  ★ Safety invariant: for EVERY language added to `_AFFECTION`, the matching negation/question/
+  sensitive markers are added to `_NEGATIVE`/`_QUESTION`/`_SENSITIVE`, which are checked FIRST and
+  short-circuit to approval — so "tidak lucu" / "không đẹp" / "no me gusta" / "かわいくない" never get
+  a cheery auto-reply. Latin short words use `\b` to avoid substring hits ('suka' in 'sukar'). When
+  unsure about a language, it's left out — the default is approval, which is safe. Err to approval.
 - **Kill-switch**: auto-posting the SAFE category is gated on `COMMENT_AGENT_AUTOPOST_SAFE=1` in
   `/etc/rianileo/deploy.env` (see config.env.example). Absent → nothing posts, everything just queues to
   Slack. OFF by default (enable after a dry-run spot-check — v2-rollback discipline).

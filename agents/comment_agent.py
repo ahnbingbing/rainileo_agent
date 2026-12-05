@@ -25,19 +25,76 @@ log = logging.getLogger("agents.comment_agent")
 # negative (a complaint must never get a cheery auto-reply), long/ambiguous. PD 2026-11-23: widen
 # SAFE beyond emoji-only — simple praise like "Super", "best", "멋져요", "👏" is fine to auto-answer;
 # the win is engagement, and these carry no factual/tone risk. Still err to approval when unsure.
+#
+# PD 2026-12-04: the audience is SEA-majority (Indonesia ~50%) + global-south, so most praise
+# arrived in Indonesian/Vietnamese/Spanish/… — the KO/EN-only vocab routed nearly all of it to the
+# approval queue, i.e. it "wasn't auto-replying". Widen the positive vocab to the audience's real
+# languages. The reply itself already speaks the commenter's language (see _SYS), so only this gate
+# was the bottleneck.
+#   ★ SAFETY INVARIANT (do not break): a complaint must NEVER get a cheery auto-reply. _NEGATIVE /
+#   _QUESTION / _SENSITIVE are checked BEFORE _AFFECTION and short-circuit to approval. So for EVERY
+#   language whose positive words you add below, you MUST also add that language's negation/question/
+#   sensitive markers — otherwise "tidak lucu" (not cute) / "không đẹp" (not pretty) would match a
+#   positive word and auto-post. Added languages are kept in lockstep across all four regexes. Latin
+#   short words use \b to avoid substring false-matches (e.g. 'suka' in 'sukar'); CJK has no spaces
+#   so no \b. When unsure about a language, leave it out — the default is approval, which is safe.
 _AFFECTION = re.compile(
+    # ── Korean ──
     r"(귀여|이뻐|예뻐|이쁘|예쁘|사랑|최고|좋아|좋다|좋네|좋은|잘.?생|천사|복슬|말랑|보들|깜찍|멋지|멋있|"
     r"짱|대박|심쿵|힐링|행복|소중|웃기|넘나|넘.?귀|너무.?좋|응원|축복|건강|오래.?살|"
+    # ── emoji / symbols ──
     r"♥|❤|💕|💖|💗|😍|🥰|😻|😺|🐾|👍|💯|🔥|👏|😂|🤣|✨|🥹|😊|"
+    # ── English ──
     r"cute|adorable|love( it| them)?|lovely|precious|sweet|super|best|awesome|amazing|wonderful|"
-    r"nice|good|great|cool|wow+|perfect|beautiful|pretty|happy|haha+|hehe+|lol|lmao)",
+    r"nice|good|great|cool|wow+|perfect|beautiful|pretty|happy|haha+|hehe+|lol|lmao|"
+    # ── Indonesian / Malay (audience #1, ~50%) ──
+    r"lucu|imut|gemas|gemes|menggemas|cantik|ganteng|\bbagus\b|keren|hebat|\bmanis\b|mantap|\bindah\b|"
+    r"\bsuka\b|cinta|sayang|sehat|\bsalam\b|pinter|pintar|\bbaik\b|semoga|"
+    # ── Vietnamese ──
+    r"dễ thương|đáng yêu|\bxinh\b|\bcưng\b|\byêu\b|\bthích\b|tuyệt|\bđẹp\b|\bgiỏi\b|\bkhỏe\b|"
+    # ── Spanish ──
+    r"lind[oa]|hermos[oa]|precios[oa]|bonit[oa]|\bamor\b|\bbell[oa]\b|guap[oa]|encant|"
+    # ── Portuguese ──
+    r"fof[oa]|fofinh[oa]|\bamo\b|maravilh|ador(o|ável|avel)|"
+    # ── Japanese ──
+    r"かわいい|可愛|かわ|癒|大好|素敵|最高|"
+    # ── Thai / Tagalog / Turkish / Arabic / Russian (high-confidence words only) ──
+    r"น่ารัก|สวย|เก่ง|gwapo|maganda|ang cute|ang ganda|\bkyut\b|tatlı|sevimli|güzel|harika|"
+    r"جميل|رائع|حلو|мил|прелест|красив|люблю)",
     re.I)
-_QUESTION = re.compile(r"[?？]|어떻|언제|어디|왜|뭐|무슨|몇|나요\b|까요\b|how |what |why |where |when |is it|does ")
-_SENSITIVE = re.compile(r"(아프|병원|죽|무지개|슬프|사료|가격|분양|사고|싸움|학대|엄마|아빠|함미|하비|주인)")
+_QUESTION = re.compile(
+    r"[?？]|어떻|언제|어디|왜|뭐|무슨|몇|나요\b|까요\b|how |what |why |where |when |is it|does |"
+    # Indonesian / Vietnamese / Spanish-Portuguese / Japanese interrogatives
+    r"kenapa|mengapa|apakah|bagaimana|gimana|berapa|kapan|dimana|di mana|\bkah\b|"
+    r"tại sao|thế nào|bao nhiêu|ở đâu|khi nào|\bgì\b|"
+    r"por qu|porque|cómo|cuándo|dónde|cuánto|o que|\bcomo\b|quando|\bonde\b|quanto|"
+    r"ですか|なぜ|どこ|いつ",
+    re.I)
+_SENSITIVE = re.compile(
+    r"(아프|병원|죽|무지개|슬프|사료|가격|분양|사고|싸움|학대|엄마|아빠|함미|하비|주인|"
+    # health / death / money / adoption in the audience's languages
+    r"\bsakit\b|\bmati\b|meninggal|\bharga\b|\bbeli\b|\bjual\b|adopsi|"
+    r"bệnh|\bốm\b|chết|\bgiá\b|\bmua\b|"
+    r"muert|\bmort|enferm|doente|precio|preço|comprar|adopt|ado(c|ç)ão|"
+    r"病気|値段|\bsick\b|\bdied?\b|\bdeath\b|\bprice\b|rainbow bridge)",
+    re.I)
 # A short comment can be negative without tripping _SENSITIVE ("별로", "안 귀여워"). A complaint must
 # NEVER get an auto cheery reply → route any negation/criticism to approval before the SAFE check.
-_NEGATIVE = re.compile(r"(별로|실망|노잼|재미없|싫|그닥|최악|아쉽|안\s?좋|안\s?귀|안\s?예|"
-                       r"not |n['’]?t\b|hate|worst|boring|\bbad\b|ugly|dislike)", re.I)
+# Paired with every language added to _AFFECTION above (see SAFETY INVARIANT).
+_NEGATIVE = re.compile(
+    # Korean / English
+    r"(별로|실망|노잼|재미없|싫|그닥|최악|아쉽|안\s?좋|안\s?귀|안\s?예|"
+    r"not |n['’]?t\b|hate|worst|boring|\bbad\b|ugly|dislike|terrible|awful|"
+    # Indonesian / Malay negation + "ugly/bad"
+    r"\btidak\b|\btak\b|\bnggak?\b|\bngga\b|\benggak\b|\bgak\b|\bga\b|bukan|kurang|jangan|jelek|buruk|"
+    # Vietnamese
+    r"không|chẳng|đừng|\bxấu\b|\btệ\b|\bdở\b|"
+    # Spanish / Portuguese
+    r"\bno\b|\bnão\b|\bnao\b|\bfei?o\b|horr(ible|ível|ivel|oroso)|\bruim\b|\bmal[oa]\b|péssim|pessim|"
+    r"\bodio\b|odeio|odiar|"
+    # Thai / Japanese / Turkish / Russian / Arabic
+    r"ไม่|嫌い|きらい|かわいくない|değil|kötü|çirkin|\bне\b|ужасн|سيء|قبيح|مش)",
+    re.I)
 
 
 def classify(text: str) -> str:
