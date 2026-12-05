@@ -1677,19 +1677,17 @@ def _clip_reuse_gate(concept: "dict | None", report: dict) -> None:
             # IS the #1 RF-reject bug). OFF → whole-clip asset_id match (unchanged).
             if os.getenv("RF_SEGMENT_RESCUE", "1") == "1":
                 from agents.producer import _live_published_rf_segments
-                _live_seg = _live_published_rf_segments(con)
-                # PD 2026-12-02 (forgetting curve, lockstep with the selection rescue): a clip
-                # published < N days ago is whole-blocked (still fresh in memory) regardless of
-                # which segment is reused; only clips OLDER than RF_SEGMENT_RESCUE_MIN_AGE_DAYS are
-                # judged at the segment (overlap) level. Same split as selection so the two never drift.
-                _min_age = int(os.getenv("RF_SEGMENT_RESCUE_MIN_AGE_DAYS", "3"))
-                _recent_kill = _live_published_rf_assets(con, days=_min_age)
+                # PD 2026-12-05 (lockstep with selection): reuse-exclusion is SEGMENT-ONLY within
+                # RF_SEGMENT_COOLDOWN_DAYS (default 3) — "3일 동안 그 동영상 내 사용된 트림만". Flag
+                # ONLY a cut whose trim OVERLAPS (≥1s) a window the SAME clip used in a still-live
+                # episode inside that window. No whole-clip/recent whole-block, no outing. SAME
+                # window + source as the selection floor so the two can't drift (the drift IS the bug).
+                _seg_days = int(os.getenv("RF_SEGMENT_COOLDOWN_DAYS",
+                                          os.getenv("RF_SEGMENT_RESCUE_MIN_AGE_DAYS", "3")))
+                _live_seg = _live_published_rf_segments(con, days=_seg_days)
                 dup = []
                 for _c in ((concept or {}).get("cuts") or []):
                     _aid = _c.get("asset_id")
-                    if _aid and _aid in _recent_kill:
-                        dup.append(_aid)   # recent publish → whole-block, segment irrelevant
-                        continue
                     _wins = _live_seg.get(_aid)
                     if not _aid or not _wins:
                         continue
@@ -1735,11 +1733,16 @@ def _outing_reuse_gate(concept: "dict | None", report: dict) -> None:
     event twice. Lockstep with the producer's now outing-aware dedup (69793c1/34878b0): flag when
     this episode reuses a capture-DAY (outing) that a NEIGHBORING scheduled/recent RF episode also
     uses via a DIFFERENT clip. The LLM can't see outings from frames → compute it and cap. RF-only,
-    cap ≤5 (=수정 필요). GIRI_OUTING_GATE=0 reverts."""
+    cap ≤5 (=수정 필요).
+
+    PD 2026-12-05: DEFAULT OFF, lockstep with the selection-side outing dedup (RF_OUTING_DEDUP now
+    off). The reuse policy is "3일 동안 그 동영상 내 사용된 트림만 제외" — a DIFFERENT clip of the same
+    outing is no longer a reuse violation. Set GIRI_OUTING_GATE=1 to restore (re-flags same-event
+    different-clip across adjacent episodes, e.g. the 11-13 duplicate-nap)."""
     import os as _os
     import re as _re
     import json as _json
-    if _os.getenv("GIRI_OUTING_GATE", "1") == "0" or not concept:
+    if _os.getenv("GIRI_OUTING_GATE", "0") != "1" or not concept:
         return
     if (concept.get("render_style") or concept.get("style") or "real_footage") != "real_footage":
         return

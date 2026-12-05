@@ -1536,22 +1536,24 @@ def generate_manifests(card: dict, assets: list[dict], style: str,
             # non-overlapping trim_start — a SOFT prompt rule it ignores (the cut arrives with no
             # trim_start → plays the clip head, the SAME window the live episode used → Giri
             # _clip_reuse_gate caps ≤5; this is the 12/5 23:00 5/10 root). Enforce the free window
-            # here instead of trusting the Writer: if this clip is live in a recent publish and the
-            # current window overlaps a used one, shift trim_start to a free window and PERSIST it on
-            # the concept cut so the render AND the reviewer gate read the same (non-overlapping)
-            # window. >min-age only (a <min-age clip is whole-blocked by the gate — a shift can't
-            # save it). Gated on the SAME RF_SEGMENT_RESCUE flag so the three stages never drift.
+            # here instead of trusting the Writer: if this clip used a window that is live in a
+            # publish within the cooldown and the current window overlaps it, shift trim_start to a
+            # free window and PERSIST it on the concept cut so the render AND the reviewer gate read
+            # the same (non-overlapping) window. PD 2026-12-05: SEGMENT-only within
+            # RF_SEGMENT_COOLDOWN_DAYS (default 3) — "3일 동안 그 동영상 내 사용된 트림만". No min-age
+            # whole-block any more (a reused clip is never whole-blocked, only its used trim). Gated
+            # on the SAME RF_SEGMENT_RESCUE flag + SAME window as selection + reviewer so the three
+            # stages never drift.
             if (os.getenv("RF_SEGMENT_RESCUE", "1") == "1" and src_dur and td > 0
                     and (a.get("asset_id") or cc.get("asset_id"))):
                 try:
                     from agents.producer import (_live_published_rf_segments as _lps,
-                                                 _live_published_rf_assets as _lpa,
                                                  _free_trim_start as _fts)
                     _aid2 = a.get("asset_id") or cc.get("asset_id")
-                    _minage = int(os.getenv("RF_SEGMENT_RESCUE_MIN_AGE_DAYS", "3"))
+                    _segd = int(os.getenv("RF_SEGMENT_COOLDOWN_DAYS",
+                                          os.getenv("RF_SEGMENT_RESCUE_MIN_AGE_DAYS", "3")))
                     with sqlite3.connect(str(ROOT / "data" / "agent.db")) as _c2:
-                        _recent = _lpa(_c2, days=_minage)       # <min-age → whole-block, don't shift
-                        _wins = [] if _aid2 in _recent else (_lps(_c2).get(_aid2) or [])
+                        _wins = _lps(_c2, days=_segd).get(_aid2) or []
                     if _wins and any(min(ts + td, _e) - max(ts, _s) >= 1.0 for (_s, _e) in _wins):
                         _ns = _fts(float(src_dur), _wins, min(td, float(src_dur)))
                         if _ns is not None and abs(_ns - ts) > 0.01:
@@ -3890,9 +3892,11 @@ def _rf_caption_grounding_gate(work_dir: Path, manifests: dict, anim_dir: Path,
         # it's the chest; 'sitting/focused' when the pet is walking). A caption must not assert
         # a precise detail the two frames can't confirm.
         "\"overspecified\":bool (does the caption assert a PRECISE detail the frames can't "
-        "confirm — an exact time like 한밤중/자정/새벽/정오 when only day-vs-night is visible, an "
-        "exact body-position/spot like 무릎/어깨 vs just 'held', or a posture the pet isn't in "
-        "e.g. 'sitting/앉아/집중' while moving=true? true = over-claims beyond the frames), "
+        "confirm — an exact time-of-DAY like 한밤중/자정/새벽/정오 when only day-vs-night is visible, "
+        "an exact body-position/spot like 무릎/어깨 vs just 'held', or a posture the pet isn't in "
+        "e.g. 'sitting/앉아/집중' while moving=true? true = over-claims beyond the frames. NOTE: a "
+        "HISTORICAL era like '9년 전'/'작년'/'아기 때' is NOT overspecification — it's grounded by the "
+        "clip's capture DATE, not the frame, so do NOT flag time-ago/era phrases here), "
         # Subject↔name swap (PD 2026-07-12): both pets can be on screen, so visibility passes,
         # yet the caption pins the WRONG NAME on the actor — a snack-hunt narration called the
         # ORANGE CAT '랴니' and the BLACK DOG '레오' throughout. 랴니/Ryani = the DOG, 레오/Leo =
@@ -4061,7 +4065,18 @@ def _rf_caption_grounding_gate(work_dir: Path, manifests: dict, anim_dir: Path,
             if v.get("claimed_visible") is False and "이동" not in " ".join(reasons):
                 reasons.append(f"미표시-주장({(v.get('claimed') or '')[:16]}—화면엔 {(v.get('action') or '')[:16]})")
             if v.get("overspecified") is True and not reasons:
-                reasons.append(f"과잉특정(프레임 확인불가—실제: {(v.get('action') or '')[:16]})")
+                # PD 2026-12-05: an era/time-ago claim ("9년 전", "작년", "아기 때") is grounded by the
+                # clip's CAPTURE DATE, not the frame — the VLM can't see the year, so it over-flags
+                # these as "프레임 확인불가". When the frame otherwise matches (caption_matches), the
+                # only unconfirmable bit is the historical era, which the existence gate snaps/keeps
+                # against captured_iso downstream (canon.correct_timeframe_text). Don't reject it
+                # here. Kill: RF_ERA_DATE_GROUNDED=0 restores the frame-only overspec rejection.
+                _era_ok = (os.getenv("RF_ERA_DATE_GROUNDED", "1") != "0"
+                           and v.get("caption_matches") is True
+                           and re.search(r"\d+\s*년\s*전|몇\s*년\s*전|여러\s*년\s*전|작년|재작년|그해|"
+                                         r"어릴\s*때|아기\s*때|아기\s*적|어린\s*시절|그\s*시절", ko))
+                if not _era_ok:
+                    reasons.append(f"과잉특정(프레임 확인불가—실제: {(v.get('action') or '')[:16]})")
             if v.get("caption_matches") is False and not reasons:
                 reasons.append(f"캡션≠화면({(v.get('other_animal') or v.get('action') or '')[:20]})")
             if reasons:

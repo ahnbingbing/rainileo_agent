@@ -42,10 +42,35 @@ _MOTIF_STOP = {
     # (a second 산책 episode is fine; a second 카페-도둑-레오 episode is not).
     "산책", "공원", "여름", "겨울", "봄", "가을", "하루", "아침", "저녁", "오후",
     "집", "거실", "주방", "마음", "각자", "동행", "리듬", "순간", "방식", "기다림",
-    # generic adnominals/connectives — a shared "같은"/"다른" is NOT a theme repeat (it fired a
-    # spurious 구별-테마 쿨다운 on '같은 집, 각자의 겨울' → needless rewrite churn).
+    # generic adnominals/connectives/quantifiers — a shared "같은"/"다른" is NOT a theme repeat (it
+    # fired a spurious 구별-테마 쿨다운 on '같은 집, 각자의 겨울' → needless rewrite churn). The
+    # tokenizer grabs any ≥2-char Hangul run, so numeral+particle connectors ('하나로' = 하나+로,
+    # "with one ~") and bare quantifiers leak in as if they were distinctive PROPS. They're
+    # structural filler, not motifs — exclude them (PD 2026-12-05, '하나로' false-reject).
     "같은", "다른", "모든", "어떤",
+    "하나로", "하나", "둘이", "모두", "전부", "가득", "그대로", "제대로",
+    # abstract/stock-phrase nouns — '세상 다 가졌어요' / '최고의 모습' are stock captions, not a
+    # distinctive 소재 reused; they tripped the cooldown on incidental overlap.
+    "세상", "세계", "모습", "표정", "최고", "진짜", "완전", "대박", "느낌",
 }
+# Channel-constant pet names carry a particle in almost every title ('레오가'/'랴니는'/'레오를'),
+# and the ≥2-char tokenizer keeps the name+josa as ONE token the bare "레오"/"랴니" stopword misses
+# — so '레오가' tripped a spurious 구별-테마 쿨다운 (same class as '하나로'). Generate every
+# name+josa form so the names never read as a distinctive 소재 (PD 2026-12-05).
+_MOTIF_STOP |= {n + j for n in ("랴니", "레오") for j in (
+    "", "가", "는", "도", "를", "을", "와", "과", "랑", "이랑", "에게", "한테", "에겐",
+    "의", "이", "야", "아", "만", "까지", "부터", "처럼", "보다", "네", "넨", "은", "랜")}
+# Korean sentence-final predicate (verb/adjective) inflections. A reused PROP/소재 is a NOUN
+# (곶감꼭지·수영·제습기·카페), never a conjugated verb — but the ≥2-char tokenizer grabs
+# '가졌어요'/'지켜봤습니다'/'기다렸거든요' as if they were motifs, so a shared verb-ending trips a
+# spurious 구별-테마 쿨다운. Strip these forms (PD 2026-12-05). Noun props never match these tails.
+_MOTIF_VERB_END = re.compile(
+    r"(어요|아요|에요|예요|거든요?|습니다|았어요?|었어요?|였어요?|했어요?|해요|네요|더라|"
+    r"잖아요?|겠어요?|봤어요?|봤다|았다|었다|였다|했다|한다|된다|냈다|"
+    # verb ADNOMINAL/continuative forms ('시작하는'/'기다리는'/'달려가는'/'지켜보던') — a 하-verb or
+    # motion-verb stem + 는/던; also still a conjugated verb, never a noun prop. (PD 2026-12-05)
+    r"하는|하던|하며|하고|하기|가는|오는|리는|지는|기는|드는|치는|우는|뜨는|타는|자는|쉬는|"
+    r"노는|찾는|주는|보는|나는|사는|대는|미는|드리는|리던|지던|가던|오던|보던)$")
 _MOTIF_MIN_SHARED = 2  # ≥ this many shared salient tokens = a theme repeat
 
 
@@ -55,7 +80,7 @@ def _motif_tokens(text: str) -> set:
     if not text:
         return set()
     toks = re.findall(r"[가-힣]{2,}|[A-Za-z]{4,}", text.lower())
-    return {t for t in toks if t not in _MOTIF_STOP}
+    return {t for t in toks if t not in _MOTIF_STOP and not _MOTIF_VERB_END.search(t)}
 
 
 def motif_overlap(drafts: list, ctx: dict) -> dict:

@@ -1737,11 +1737,15 @@ _OUTING_DAY_RE = re.compile(r"^med_(\d{4}_\d{2}_\d{2})_")
 
 def _expand_to_outings(con: sqlite3.Connection, asset_ids) -> set[str]:
     """Outing-aware dedup (PD 2026-11-12): once ANY clip of a capture-DAY is used,
-    block that whole day's clips — two files from one nap/outing are ONE event, so
-    the RF dedup gates (all asset_id-exact) were blind to a same-session duplicate
-    (the 11-13 duplicate-nap). RF_OUTING_DEDUP=0 restores exact-only."""
+    block that whole day's clips — two files from one nap/outing are ONE event.
+
+    PD 2026-12-05: DEFAULT OFF. The reuse policy is now "3일 동안 그 동영상 내 사용된 트림만
+    제외" — exclusion is the exact clip's used TRIM, NOT the whole 나들이(outing). Whole-day
+    blocking over-shrank the pool (the nightly "(+같은 나들이) 하드 제외 → <6 relaxing → re-propose
+    grind"). Set RF_OUTING_DEDUP=1 to restore whole-outing expansion (re-blocks same-day different
+    clips, e.g. the 11-13 duplicate-nap)."""
     ids = set(asset_ids or [])
-    if os.getenv("RF_OUTING_DEDUP", "1") == "0" or not ids:
+    if os.getenv("RF_OUTING_DEDUP", "0") != "1" or not ids:
         return ids
     keys = set()
     for a in ids:
@@ -4197,12 +4201,14 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
                 progress_cb(f":warning: 쿨다운 후 클립 부족({len(filtered)}개) — 완화 적용")
     except Exception as e:
         log.warning("cooldown filter failed: %s", e)
-    # PD 2026-09-04: NON-relaxable floor. The soft cooldown above relaxes when the pool is
-    # thin and can re-admit a clip that is LIVE in a published episode (last 7d) — which the
-    # reviewer's _clip_reuse_gate then caps at ≤5 (수정 필요), a guaranteed Giri fail (the #1
-    # RF reject cause). Selection and the reviewer must agree, so hard-exclude the reviewer's
-    # exact kill-set here, never relaxed: a thinner pool (or an empty slot) beats a futile
-    # render. Post-duration-backfill the pool is large, so this rarely bites.
+    # PD 2026-09-04 / 2026-12-05: NON-relaxable reuse floor, now SEGMENT-granular. The soft
+    # cooldown above relaxes when the pool is thin and can re-admit a clip LIVE in a published
+    # episode — which the reviewer's _clip_reuse_gate then caps at ≤5 (수정 필요). Selection and
+    # the reviewer must agree, so the exact reused TRIM is excluded here, never relaxed. PD's
+    # granularity rule ("3일 동안 그 동영상 내 사용된 트림만 제외"): block only the used window of the
+    # SAME clip within RF_SEGMENT_COOLDOWN_DAYS — NOT the whole clip, NOT the whole 나들이(outing),
+    # NOT 21 days. The old whole-clip/outing floor over-shrank the pool below the writer's floor
+    # (the nightly "40개 하드 제외 → <6 relaxing → re-propose grind" that burned the Opus stack).
     # PD 2026-12-02: snapshot the pool BEFORE the same-outing + batch-dup exclusions, so the
     # both-pet floor log can report the TRUE pre-exclusion both-pet count — a bare "both-pet 2개"
     # read as fresh-EXHAUSTION and sent self-heal into a reject→re-propose grind, when the real
@@ -4210,54 +4216,51 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
     # fix is RF_SEGMENT_RESCUE, now on). Honest logging kills the stale-log misdiagnosis.
     _avail_preexcl = list(avail_videos)
     try:
-        _live_kill = _live_published_rf_assets(_db())
-        if _live_kill:
-            _bk = len(avail_videos)
-            # (B) PD 2026-11-12: segment-level rescue. A recently-published clip is whole-blocked
-            # by default — but a LONG clip's UNUSED footage is fair game ("안 쓴 구간은 또 써도 되잖아").
-            # When RF_SEGMENT_RESCUE=1, KEEP such a clip (marking its used windows so (A) shifts the
-            # trim to a free window); only block clips with NO free window OR that are outing-mates
-            # (a DIFFERENT clip of a used event — no own used window = a real dup). The reviewer's
-            # _clip_reuse_gate flips on the SAME flag, so selection↔reviewer stay in lockstep.
-            if os.getenv("RF_SEGMENT_RESCUE", "1") == "1":
-                _live_seg = _live_published_rf_segments(_db())
-                # PD 2026-12-02 (forgetting curve): segment-reuse is only safe once the earlier
-                # episode has FADED from memory. The steep part of the Ebbinghaus curve is the
-                # first 1-2 days, so a clip published < N days ago stays WHOLE-blocked even if it
-                # has a free window — a different segment of the same setting/pets still reads as
-                # "I just saw this". Only clips OLDER than that are segment-rescued. (Same-day
-                # batch-dup below is likewise whole-blocked.) RF_SEGMENT_RESCUE_MIN_AGE_DAYS=3.
-                _min_age = int(os.getenv("RF_SEGMENT_RESCUE_MIN_AGE_DAYS", "3"))
-                _recent_kill = _live_published_rf_assets(_db(), days=_min_age)
-                _rescued = 0
+        # PD 2026-12-05: reuse-exclusion is SEGMENT-ONLY within a short window — "3일 동안 그
+        # 동영상 내 사용된 트림만 제외". For RF_SEGMENT_COOLDOWN_DAYS (default 3) after an episode
+        # goes live, block ONLY the exact trim window of the SAME clip it used; the clip's UNUSED
+        # footage AND different clips of the same day (outing-mates) stay fully available, and
+        # after the window nothing is blocked. The old 21-day WHOLE-clip + "같은 나들이"(outing)
+        # expansion over-shrank the pool below the writer's floor — the "(+같은 나들이) N개 하드
+        # 제외" → batch-dedup "<6 relaxing" → reject/re-propose grind that burned the Opus propose
+        # stack nightly (202 propose calls / night). Kill: RF_SEGMENT_RESCUE=0 restores the legacy
+        # 21-day whole-clip/outing exclusion.
+        if os.getenv("RF_SEGMENT_RESCUE", "1") == "1":
+            _seg_days = int(os.getenv("RF_SEGMENT_COOLDOWN_DAYS",
+                                      os.getenv("RF_SEGMENT_RESCUE_MIN_AGE_DAYS", "3")))
+            _live_seg = _live_published_rf_segments(_db(), days=_seg_days)
+            if _live_seg:
+                _bk = len(avail_videos)
+                _excluded = 0
                 _kept2 = []
                 for v in avail_videos:
                     _vid = v.get("id") or v.get("asset_id")
-                    if _vid not in _live_kill:
-                        _kept2.append(v)
-                        continue
-                    if _vid in _recent_kill:
-                        continue  # published < N days ago → whole-block (still fresh in memory)
                     _w = _live_seg.get(_vid)
+                    if not _w:
+                        _kept2.append(v)      # never aired in-window (or >window ago) → free
+                        continue
                     _vdur = v.get("dur") or 0
-                    if (_w and _vdur
-                            and _free_trim_start(float(_vdur), list(_w), min(float(_vdur), 6.0)) is not None):
+                    if (_vdur and _free_trim_start(
+                            float(_vdur), list(_w), min(float(_vdur), 6.0)) is not None):
                         v["used_segments"] = [[round(s, 1), round(e, 1)] for (s, e) in _w]
-                        _kept2.append(v)
-                        _rescued += 1
-                    # else: outing-mate (no own window) or fully-used → excluded
+                        _kept2.append(v)      # SAME clip, reuse an UNUSED window (trim auto-shifts)
+                    else:
+                        _excluded += 1        # whole clip used up in-window → block
                 avail_videos = _kept2
-                if _rescued and progress_cb:
-                    progress_cb(f":recycle: 세그먼트 재사용(B) — 최근 쓴 긴 클립 {_rescued}개를 "
-                                f"'안 쓴 구간'으로 유지 (트림 자동분산이 겹침 없는 창 선택)")
-            else:
+                if _excluded and progress_cb:
+                    progress_cb(f":lock: 최근 {_seg_days}일 내 쓴 트림만 제외 — 소진된 클립 "
+                                f"{_excluded}개 (안 쓴 구간·다른 날 클립은 유지)")
+        else:
+            _live_kill = _live_published_rf_assets(_db())
+            if _live_kill:
+                _bk = len(avail_videos)
                 avail_videos = [v for v in avail_videos
                                 if (v.get("id") or v.get("asset_id")) not in _live_kill]
-            if len(avail_videos) < _bk and progress_cb:
-                progress_cb(f":lock: 최근 공개본(+같은 나들이) 클립 {_bk - len(avail_videos)}개 "
-                            f"하드 제외 (재사용 게이트 정합 — 확정 Giri 실패 방지)")
+                if len(avail_videos) < _bk and progress_cb:
+                    progress_cb(f":lock: 최근 공개본(+같은 나들이) 클립 {_bk - len(avail_videos)}개 "
+                                f"하드 제외 (legacy whole-clip/outing)")
     except Exception as _e:
-        log.warning("live-published hard exclude skipped: %s", _e)
+        log.warning("live-published segment exclude skipped: %s", _e)
     # PD 2026-06-10: exclude clips already used by an EARLIER slot in THIS batch so
     # two same-day RF episodes don't come out near-identical (6/11 bug: both RF used
     # the exact same 7 photos). Best-effort — relax if it would starve the writer.
