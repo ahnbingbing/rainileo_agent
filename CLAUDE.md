@@ -11,6 +11,20 @@
 > deliver the mp4 via SendUserFile (don't wait to be asked). PD has been
 > repeatedly frustrated by leaked tool-call text — this is a hard failure.
 
+> **🧠 KNOWLEDGE-FIRST RULE (신생아 회귀 금지):** Our edge is accumulated experience +
+> records — USE it, don't start each session from scratch. BEFORE you write new code/a
+> script, choose an approach, or "fix" something, SEARCH first:
+> `python3 scripts/knowledge_search.py "<task>"` (BM25 over memory + notes + CLAUDE.md +
+> the indexes), and skim **`notes/AGENT_REGISTRY.md`** (which module does X),
+> **`notes/ENV_FLAGS.md`** (a knob may already exist — search by behaviour), **`scripts/
+> CATALOG.md`** (a reusable script may exist), then grep the code. Build ON what you find
+> and SAY what you reused; if nothing fits, say so, then build. The three indexes are
+> AUTO-GENERATED — never hand-edit them; run `scripts/gen_knowledge_index.py` to refresh.
+> The `UserPromptSubmit` hook nudges this on build-intent prompts, but the discipline is
+> yours. Real misses this prevents: rewriting `build_bumpers.py` in PIL; inventing
+> `RF_XFADE_LEN_CAP` when `RF_CHAIN_TRANSITION` existed; re-learning "don't reinvent the
+> brand layer" that was already in notes. Design: `notes/knowledge_system_design.md`.
+
 > **✍️ PROMPT-AUTHORING RULE:** Before writing or editing ANY agent prompt /
 > instruction `.md` (agents/prompts/*.md, director_shots.md, character_sheets.md,
 > CLAUDE.md sections, review specs), invoke the **`prompt-authoring`** skill and
