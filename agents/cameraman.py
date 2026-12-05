@@ -1462,6 +1462,14 @@ def generate_manifests(card: dict, assets: list[dict], style: str,
                     _photo_flash_tags.add(tag)
                 _pdur = (PHOTO_FLASH_SEC if _flash
                          else float(cc.get("duration_seconds") or 2.0))
+                # PD 2026-12-05 (Y1gM9aeXLh0 "그 앞에 사진들만 긴것도 어색"): a still held for its
+                # FULL writer duration (6-8s) reads as a draggy frozen slide — a ken-burns still has
+                # far less to watch than live video, so CAP a non-flash photo cut's on-screen time.
+                # Real video cuts keep full length; RF_PHOTO_MAX_SEC=0 disables the cap.
+                if not _flash:
+                    _pmax = float(os.getenv("RF_PHOTO_MAX_SEC", "3.5"))
+                    if _pmax > 0:
+                        _pdur = min(_pdur, _pmax)
                 # A 0.5s flash needs no Seedance animation — force static ken-burns
                 # (no generation cost, no drift); only a full-length photo cut (all-photo
                 # memory-lane) may use Seedance i2v when RF_PHOTO_MODE=i2v.
@@ -7778,24 +7786,51 @@ def run_real_footage_pipeline(manifests: dict, work_dir: Path,
                     if j > 0 and isinstance(it, dict) and it.get("tag")
                     and not _is_match_cut(it.get("tag"))]
         if _xf_tags:
+            _base_xf = float(os.getenv("RF_XFADE_DUR", "0.4"))
             asm_cmd += ["--xfade-tags", ",".join(_xf_tags),
-                        "--xfade-dur", os.getenv("RF_XFADE_DUR", "0.4")]
-            # PD 2026-11-12 RF visual grammar: deterministic per-cut dissolve lengths
-            # (era-jump long / photo gentle / same-outing tight) instead of a uniform
-            # 0.4s. OFF by default — flip RF_TRANSITION_GRAMMAR=1 after smoke.
+                        "--xfade-dur", str(_base_xf)]
+            # Base per-cut dissolve lengths. PD 2026-11-12 RF visual grammar (era-jump long /
+            # photo gentle / same-outing tight) is OFF by default — flip RF_TRANSITION_GRAMMAR=1
+            # after smoke; otherwise every xfade cut starts from the uniform base.
+            _durs: "dict[str, float]" = {}
             if os.getenv("RF_TRANSITION_GRAMMAR", "0") == "1":
                 _attrs = manifests.get("cut_grammar") or {}
                 _ordered = [{"tag": it.get("tag"),
                              **(_attrs.get(it.get("tag")) or {})}
                             for it in _rf_cuts
                             if isinstance(it, dict) and it.get("tag")]
-                _durs = _rf_transition_grammar(_ordered)
-                if _durs:
-                    asm_cmd += ["--xfade-durs", json.dumps(_durs)]
-                    if progress_cb:
-                        _kinds = len({round(v, 2) for v in _durs.values()})
-                        progress_cb(":left_right_arrow: RF 전환 그래머 — "
-                                    f"디졸브 길이 {_kinds}종 (per-cut)")
+                _durs = _rf_transition_grammar(_ordered) or {}
+            # PD 2026-12-05 (Y1gM9aeXLh0 "막 빠르게 이상한 편집 기법"): a uniform 0.4s cross-dissolve
+            # on SHORT back-half clips makes them never play CLEAN — adjacent dissolves overlap into a
+            # ghosty double-exposure (two different scenes half-transparent, the "사진들 이상하게 조합"
+            # on the 8-years-ago montage). CAP every cut's dissolve to a fraction of the SHORTER
+            # adjacent cut so a short clip gets a near-clean cut (no ghost) while a long clip keeps the
+            # smooth bridge. Deterministic, render-level guarantee regardless of how many cuts the
+            # memory-lane packed. RF_XFADE_LEN_CAP=0 reverts to the uniform dissolve.
+            if os.getenv("RF_XFADE_LEN_CAP", "1") == "1":
+                _dur_by_tag = {it.get("tag"): float(it.get("duration_seconds")
+                                                    or it.get("trim_dur") or 4)
+                               for it in _rf_cuts if isinstance(it, dict) and it.get("tag")}
+                _ordered_tags = [it.get("tag") for it in _rf_cuts
+                                 if isinstance(it, dict) and it.get("tag")]
+                _ratio = float(os.getenv("RF_XFADE_LEN_RATIO", "0.28"))
+                _floor = float(os.getenv("RF_XFADE_MIN", "0.12"))
+                _xf_set = set(_xf_tags)
+                for j, tag in enumerate(_ordered_tags):
+                    if j == 0 or tag not in _xf_set:
+                        continue
+                    _start = _durs.get(tag, _base_xf)
+                    _cap = _ratio * min(_dur_by_tag.get(tag, 4),
+                                        _dur_by_tag.get(_ordered_tags[j - 1], 4))
+                    _dd = min(_start, _cap)
+                    if _dd < _start - 1e-3:
+                        _durs[tag] = round(max(_floor, _dd), 2)
+            if _durs:
+                asm_cmd += ["--xfade-durs", json.dumps(_durs)]
+                if progress_cb:
+                    _kinds = len({round(v, 2) for v in _durs.values()})
+                    progress_cb(":left_right_arrow: RF 전환 — 짧은 컷은 디졸브 축소 "
+                                f"(클린컷화, {len(_durs)}컷 조정·{_kinds}종)")
     _run(
         asm_cmd,
         ":clapper: [3/3] Final assembly",
