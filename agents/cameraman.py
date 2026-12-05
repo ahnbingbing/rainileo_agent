@@ -7770,12 +7770,15 @@ def run_real_footage_pipeline(manifests: dict, work_dir: Path,
          *_bumper_cli_args(manifests.get("card_id")),
          "--music", manifests.get("bgm", str(DEFAULT_BGM)),
          "--out", str(out)]
-    # PD 2026-11-10: Apple "추억/Memories" editing grammar on RF — every cut boundary
-    # cross-dissolves (no hard cut), so woven photo ken-burns beats and video cuts flow
-    # as one highlight reel instead of a choppy slideshow. Default ON for RF; revert with
-    # RF_CHAIN_TRANSITION=hardcut. Dissolve length ~0.4s matches the reference reel.
+    # Transition between RF cuts. PD 2026-12-05 (Y1gM9aeXLh0): the Apple-"추억/Memories"
+    # cross-dissolve on EVERY boundary read as a "요상한 편집" — on a rapid multi-clip memory-lane
+    # the dissolves overlap into a ghosty double-exposure ("사진들 이상하게 조합"). PD: just don't do
+    # the weird editing — setting aside any length tuning. So RF now defaults to CLEAN CUTS (hardcut),
+    # matching the AV path's CHAIN_TRANSITION default; a cut is the normal, non-weird edit. The old
+    # cross-dissolve reel is still available (RF_CHAIN_TRANSITION=crossfade) for a deliberately soft
+    # single-outing highlight, but it is no longer the default.
     _rf_cuts = manifests.get("cuts") or []
-    if os.getenv("RF_CHAIN_TRANSITION", "crossfade").lower() == "crossfade":
+    if os.getenv("RF_CHAIN_TRANSITION", "hardcut").lower() == "crossfade":
         # A cut the Director marked `transition_in: match_cut` hard-cuts in (no dissolve) — so it
         # is EXCLUDED from the crossfade set. All other j>0 cuts cross-dissolve as before.
         _cg = manifests.get("cut_grammar") or {}
@@ -7786,51 +7789,24 @@ def run_real_footage_pipeline(manifests: dict, work_dir: Path,
                     if j > 0 and isinstance(it, dict) and it.get("tag")
                     and not _is_match_cut(it.get("tag"))]
         if _xf_tags:
-            _base_xf = float(os.getenv("RF_XFADE_DUR", "0.4"))
             asm_cmd += ["--xfade-tags", ",".join(_xf_tags),
-                        "--xfade-dur", str(_base_xf)]
-            # Base per-cut dissolve lengths. PD 2026-11-12 RF visual grammar (era-jump long /
-            # photo gentle / same-outing tight) is OFF by default — flip RF_TRANSITION_GRAMMAR=1
-            # after smoke; otherwise every xfade cut starts from the uniform base.
-            _durs: "dict[str, float]" = {}
+                        "--xfade-dur", os.getenv("RF_XFADE_DUR", "0.4")]
+            # PD 2026-11-12 RF visual grammar: deterministic per-cut dissolve lengths
+            # (era-jump long / photo gentle / same-outing tight) instead of a uniform
+            # 0.4s. OFF by default — flip RF_TRANSITION_GRAMMAR=1 after smoke.
             if os.getenv("RF_TRANSITION_GRAMMAR", "0") == "1":
                 _attrs = manifests.get("cut_grammar") or {}
                 _ordered = [{"tag": it.get("tag"),
                              **(_attrs.get(it.get("tag")) or {})}
                             for it in _rf_cuts
                             if isinstance(it, dict) and it.get("tag")]
-                _durs = _rf_transition_grammar(_ordered) or {}
-            # PD 2026-12-05 (Y1gM9aeXLh0 "막 빠르게 이상한 편집 기법"): a uniform 0.4s cross-dissolve
-            # on SHORT back-half clips makes them never play CLEAN — adjacent dissolves overlap into a
-            # ghosty double-exposure (two different scenes half-transparent, the "사진들 이상하게 조합"
-            # on the 8-years-ago montage). CAP every cut's dissolve to a fraction of the SHORTER
-            # adjacent cut so a short clip gets a near-clean cut (no ghost) while a long clip keeps the
-            # smooth bridge. Deterministic, render-level guarantee regardless of how many cuts the
-            # memory-lane packed. RF_XFADE_LEN_CAP=0 reverts to the uniform dissolve.
-            if os.getenv("RF_XFADE_LEN_CAP", "1") == "1":
-                _dur_by_tag = {it.get("tag"): float(it.get("duration_seconds")
-                                                    or it.get("trim_dur") or 4)
-                               for it in _rf_cuts if isinstance(it, dict) and it.get("tag")}
-                _ordered_tags = [it.get("tag") for it in _rf_cuts
-                                 if isinstance(it, dict) and it.get("tag")]
-                _ratio = float(os.getenv("RF_XFADE_LEN_RATIO", "0.28"))
-                _floor = float(os.getenv("RF_XFADE_MIN", "0.12"))
-                _xf_set = set(_xf_tags)
-                for j, tag in enumerate(_ordered_tags):
-                    if j == 0 or tag not in _xf_set:
-                        continue
-                    _start = _durs.get(tag, _base_xf)
-                    _cap = _ratio * min(_dur_by_tag.get(tag, 4),
-                                        _dur_by_tag.get(_ordered_tags[j - 1], 4))
-                    _dd = min(_start, _cap)
-                    if _dd < _start - 1e-3:
-                        _durs[tag] = round(max(_floor, _dd), 2)
-            if _durs:
-                asm_cmd += ["--xfade-durs", json.dumps(_durs)]
-                if progress_cb:
-                    _kinds = len({round(v, 2) for v in _durs.values()})
-                    progress_cb(":left_right_arrow: RF 전환 — 짧은 컷은 디졸브 축소 "
-                                f"(클린컷화, {len(_durs)}컷 조정·{_kinds}종)")
+                _durs = _rf_transition_grammar(_ordered)
+                if _durs:
+                    asm_cmd += ["--xfade-durs", json.dumps(_durs)]
+                    if progress_cb:
+                        _kinds = len({round(v, 2) for v in _durs.values()})
+                        progress_cb(":left_right_arrow: RF 전환 그래머 — "
+                                    f"디졸브 길이 {_kinds}종 (per-cut)")
     _run(
         asm_cmd,
         ":clapper: [3/3] Final assembly",
