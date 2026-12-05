@@ -207,6 +207,12 @@ def fetch_unreplied(con, yt, max_videos: int = 0, per_page: int = 100) -> list[d
     beyond the 50 newest on any busy video (PD 2026-12-01)."""
     me = _channel_id(yt)
     out: list[dict] = []
+    # Dedup by comment_id. order="time" paginates over a LIVE list — a comment arriving mid-walk
+    # shifts the window, so the same top-level comment can surface on two pages. Without this set it
+    # lands in the backlog twice and (since the whole backlog is fetched BEFORE any reply is posted)
+    # gets replied to twice in one run — the handled_comments idempotency only guards ACROSS runs,
+    # not within a single picked list. (PD 2026-12-05: a comment got two 🥰🥰 replies this way.)
+    seen_ids: set[str] = set()
     for vid, title in _recent_public_videos(yt, max_videos):
         tok = None
         while True:
@@ -220,6 +226,9 @@ def fetch_unreplied(con, yt, max_videos: int = 0, per_page: int = 100) -> list[d
             for it in resp.get("items", []):
                 sn = it["snippet"]
                 top = sn["topLevelComment"]
+                cid = top["id"]
+                if cid in seen_ids:
+                    continue
                 # already answered by us? (check returned replies for our channel id). If the thread
                 # has MORE replies than returned, be conservative and treat as answered.
                 replies = (it.get("replies") or {}).get("comments", [])
@@ -231,7 +240,8 @@ def fetch_unreplied(con, yt, max_videos: int = 0, per_page: int = 100) -> list[d
                 txt = (s.get("textDisplay") or "").strip()
                 if not txt:
                     continue
-                out.append({"comment_id": top["id"], "video_id": vid, "video_title": title,
+                seen_ids.add(cid)
+                out.append({"comment_id": cid, "video_id": vid, "video_title": title,
                             "author": s.get("authorDisplayName", ""), "text": txt[:300],
                             "likes": int(s.get("likeCount", 0) or 0), "category": classify(txt)})
             tok = resp.get("nextPageToken")
