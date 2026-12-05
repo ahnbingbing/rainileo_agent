@@ -83,10 +83,23 @@ overlaps SEA prime ~23:00 KST).
   sensitive markers are added to `_NEGATIVE`/`_QUESTION`/`_SENSITIVE`, which are checked FIRST and
   short-circuit to approval — so "tidak lucu" / "không đẹp" / "no me gusta" / "かわいくない" never get
   a cheery auto-reply. Latin short words use `\b` to avoid substring hits ('suka' in 'sukar'). When
-  unsure about a language, it's left out — the default is approval, which is safe. Err to approval.
-- **Kill-switch**: auto-posting the SAFE category is gated on `COMMENT_AGENT_AUTOPOST_SAFE=1` in
-  `/etc/rianileo/deploy.env` (see config.env.example). Absent → nothing posts, everything just queues to
-  Slack. OFF by default (enable after a dry-run spot-check — v2-rollback discipline).
+  unsure about a language, it's left out — the default is now AMBIGUOUS (emoji), see below.
+- **Three lanes** (PD 2026-12-05, "애매한건 그냥 이모지로 답해"): `classify` now returns
+  `safe` / `ambiguous` / `approval`.
+  - `safe` — clear, SHORT (≤40) praise → warm LLM reply, auto-posted.
+  - `ambiguous` — the non-risky residual (neutral chatter, long praise, a comment we can't read
+    with confidence) → **emoji-only reply, auto-posted** (deterministic, no LLM → can't say anything
+    wrong). This replaced the old behaviour where everything unclear waited on PD.
+  - `approval` — PD must see it; NOTHING auto-posts, not even an emoji.
+  ★ The risky gates (`_NEGATIVE` / `_QUESTION` / `_SENSITIVE`) are checked FIRST and force
+  `approval`, so a complaint / question / health-death-money comment never gets an auto reply of ANY
+  kind. Because emoji is now the default for the residual, `_SENSITIVE` was hardened for Korean
+  conjugations the stem-only regex missed (`아파`/`아픈`/`슬퍼`/`다쳤`/`수술`) — otherwise a "the cat
+  looks sick" comment would have leaked to an emoji instead of reaching PD.
+- **Kill-switch**: auto-posting (both the LLM and emoji lanes) is gated on
+  `COMMENT_AGENT_AUTOPOST_SAFE=1` in `/etc/rianileo/deploy.env` (see config.env.example). Absent →
+  nothing posts, everything just queues to Slack. OFF by default (enable after a dry-run spot-check —
+  v2-rollback discipline).
 - **Full-catalog scan** (PD 2026-12-01): the agent was silently capped at the 30 newest uploads
   (`--max-videos 30`), so un-replied comments on older/popular videos were never seen — 8 real
   un-replied comments sat across 6 back-catalog videos (산책냥 ×3, 카페 탐방기, 아기 레오, 여름 낮잠

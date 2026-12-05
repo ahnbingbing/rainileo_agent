@@ -4,9 +4,13 @@ notes/comment_agent_spec.md.
 
 SAFETY: posts NOTHING unless explicitly flagged. Default run = DRY (fetch + draft + print).
 - `COMMENT_AGENT_POST=1`  → actually post.
-- `COMMENT_AGENT_AUTOPOST_SAFE=1` → auto-post the SAFE category; the rest ALWAYS queue for PD.
-Anti-fabrication: replies are grounded in CHARACTER_FACTS + the video; unknown → safe, never a
-guess (mirrors the caption discipline). Uses the OpenAI-primary cascade (PD: no Anthropic for
+- `COMMENT_AGENT_AUTOPOST_SAFE=1` → auto-post the auto lanes; without it everything queues for PD.
+Three lanes (see classify): SAFE → warm LLM reply; AMBIGUOUS → emoji-only reply (PD 2026-12-05:
+"애매한건 그냥 이모지로 답해" — the unclear-but-not-risky residual gets a harmless emoji instead of
+waiting on PD); APPROVAL → PD must see it, nothing auto-posts. The risky gates (negative / question /
+sensitive) always force APPROVAL, so a complaint/question/health-money comment never gets an auto
+reply of any kind. Anti-fabrication: LLM replies are grounded in CHARACTER_FACTS + the video; unknown
+→ emoji, never a guess (mirrors the caption discipline). OpenAI-primary cascade (PD: no Anthropic for
 small text gen).
 """
 from __future__ import annotations
@@ -71,7 +75,10 @@ _QUESTION = re.compile(
     r"ですか|なぜ|どこ|いつ",
     re.I)
 _SENSITIVE = re.compile(
-    r"(아프|병원|죽|무지개|슬프|사료|가격|분양|사고|싸움|학대|엄마|아빠|함미|하비|주인|"
+    # Korean — stems AND common conjugations (emoji is now the default for the residual, so a
+    # health/injury comment the regex misses would leak to an emoji; close the obvious holes).
+    r"(아[프파픈팠퍼]|다[쳐친쳤]|수술|병원|아\s?파|죽|무지개|슬[프퍼픈펐]|사료|가격|분양|사고|싸움|학대|"
+    r"엄마|아빠|함미|하비|주인|"
     # health / death / money / adoption in the audience's languages
     r"\bsakit\b|\bmati\b|meninggal|\bharga\b|\bbeli\b|\bjual\b|adopsi|"
     r"bệnh|\bốm\b|chết|\bgiá\b|\bmua\b|"
@@ -98,15 +105,26 @@ _NEGATIVE = re.compile(
 
 
 def classify(text: str) -> str:
-    """'safe' (auto-postable) vs 'approval' (PD must see). Conservative — err to approval."""
+    """Route a comment into three lanes:
+      'safe'      → auto-post a warm LLM reply (clear, SHORT praise — can't go wrong).
+      'ambiguous' → auto-post an EMOJI-ONLY reply. PD 2026-12-05: the unclear-but-not-risky
+                    residual (neutral chatter, long praise, a comment we can't read with
+                    confidence) no longer waits on PD — a warm emoji carries no factual/tone
+                    risk, so just acknowledge it. draft_reply() renders this deterministically.
+      'approval'  → PD must see it (NOTHING auto-posts, not even an emoji).
+    ★ The risky gates (negative / sensitive / question) ALWAYS win and force 'approval' — a
+    complaint, a question, or anything about health/death/money must never get an auto reply of
+    ANY kind, emoji included. So the only thing 'ambiguous' widens is the harmless middle."""
     t = (text or "").strip()
-    if not t or len(t) > 40:
+    if not t:
         return "approval"
     if _QUESTION.search(t) or _SENSITIVE.search(t) or _NEGATIVE.search(t):
         return "approval"
-    if _AFFECTION.search(t) or re.fullmatch(r"[\W\sㅋㅎㅠㅜ]+", t):
-        return "safe"
-    return "approval"
+    if re.fullmatch(r"[\W\sㅋㅎㅠㅜ]+", t):
+        return "safe"                               # emoji/symbol-only → emoji reply
+    if _AFFECTION.search(t) and len(t) <= 40:
+        return "safe"                               # clear, short praise → warm LLM reply
+    return "ambiguous"                              # non-risky but unclear → emoji reply
 
 
 # ── idempotency state (PD 2026-11-23 — cron wiring) ───────────────────────────
@@ -252,9 +270,10 @@ def _is_emoji_only(text: str) -> bool:
 
 
 def draft_reply(comment: dict) -> str:
-    # Emoji-only comment → emoji-only reply (PD: "이모지만 있는건 이모지만으로 답글"). Deterministic
-    # (no LLM → guaranteed no sentence), varied by comment id so it isn't the same every time.
-    if _is_emoji_only(comment.get("text", "")):
+    # Emoji reply for (a) emoji-only comments (PD: "이모지만 있는건 이모지만으로 답글") and (b) the
+    # 'ambiguous' bucket (PD 2026-12-05: "애매한건 그냥 이모지로 답해"). Deterministic (no LLM →
+    # guaranteed no wrong words), varied by comment id so it isn't the same every time.
+    if comment.get("category") == "ambiguous" or _is_emoji_only(comment.get("text", "")):
         return _EMOJI_REPLIES[sum(ord(c) for c in comment["comment_id"]) % len(_EMOJI_REPLIES)]
     from agents import arc
     from agents.llm_cascade import call_text_cascade
@@ -297,7 +316,8 @@ def run(max_videos: int = 0, max_replies: int = 20, dry_run: bool = True,
     # reply nor the approval digest repeats. fetch already skips comments we visibly replied to;
     # this also covers fresh posts that haven't propagated into the reply list yet.
     backlog = [c for c in backlog if not _seen(con, c["comment_id"])]
-    backlog.sort(key=lambda c: (c["category"] != "safe", -c["likes"]))
+    # approval lane last; within auto-postable, safe (LLM praise) before ambiguous (emoji ack).
+    backlog.sort(key=lambda c: (c["category"] == "approval", c["category"] == "ambiguous", -c["likes"]))
     picked = backlog[:max_replies]
     for c in picked:
         c["draft"] = draft_reply(c)
@@ -305,7 +325,7 @@ def run(max_videos: int = 0, max_replies: int = 20, dry_run: bool = True,
     autopost = os.getenv("COMMENT_AGENT_AUTOPOST_SAFE", "0") == "1"
     do_post = os.getenv("COMMENT_AGENT_POST", "0") == "1" and not dry_run
     for c in picked:
-        if c["category"] == "safe" and autopost and do_post and c.get("draft"):
+        if c["category"] in ("safe", "ambiguous") and autopost and do_post and c.get("draft"):
             try:
                 yt.comments().insert(part="snippet", body={"snippet": {
                     "parentId": c["comment_id"], "textOriginal": c["draft"]}}).execute()
@@ -353,7 +373,7 @@ def main() -> int:
     print(f"\n미답변 백로그 {r['backlog_total']}건 · 초안 생성 {r['drafted']}건 "
           f"(게시 {r['posted']} · 대기 {r['queued']})\n" + "─" * 60)
     for c in r["items"]:
-        tag = "🟢자동가능" if c["category"] == "safe" else "🟡승인필요"
+        tag = {"safe": "🟢자동(LLM)", "ambiguous": "🟣자동(이모지)"}.get(c["category"], "🟡승인필요")
         print(f"\n[{tag}] on 「{c['video_title'][:24]}」  ♥{c['likes']}")
         print(f"  💬 {c['author']}: {c['text'][:120]}")
         print(f"  ↳ 초안: {c.get('draft','')}")
