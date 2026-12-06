@@ -4976,13 +4976,27 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
         if _era_violation:
             _struct_max = max(_struct_max, int(os.getenv("RF_ERA_MAX_TRIES", "3")))
         if _issues and prior_feedback.count("[구조검증]") < _struct_max:
-            if progress_cb:
-                progress_cb(f":triangular_ruler: 구조검증 — {len(_issues)}건 (클립 재사용/길이 예산) → 재작성")
-            log.info("RF structure gate: %s", _issues)
-            _fb = ("[구조검증] 아래 구조 문제를 고쳐서 다시 써라 (이야기·캡션 품질은 유지):\n- "
-                   + "\n- ".join(_issues)
-                   + (("\n\n[이전 피드백]\n" + prior_feedback) if prior_feedback else ""))
-            return _propose_realfootage_singlepass(target, context, progress_cb, prior_feedback=_fb)
+            # PD 2026-12-07 (determinism refactor Stage 4): a PURE structure defect (same clip across
+            # cuts, length over budget) has a DETERMINISTIC fallback below — `_collapse_rf_same_clip_
+            # segments` (5004) folds segment-repeats and the length cap trims the body, both running
+            # regardless. So the Opus re-propose for pure-structure is optional churn → verify-only.
+            # But an ERA-mix whose auto-label FAILED (_era_violation) or a both-pet violation has NO
+            # clean deterministic fix and would otherwise ship a guaranteed Giri fail + an expensive
+            # OUTER self-heal reroll — those KEEP the (bounded) re-propose. RF_STRUCTURE_GATE_VERIFY_ONLY=0 restores.
+            _struct_only = not _era_violation and not _bp_violation
+            if _struct_only and os.getenv("RF_STRUCTURE_GATE_VERIFY_ONLY", "1") == "1":
+                log.info("RF structure gate (verify-only, collapse/cap fallback handles): %s", _issues)
+                if progress_cb:
+                    progress_cb(f":triangular_ruler: 구조검증 {len(_issues)}건 — collapse/길이cap "
+                                f"결정론 폴백에 위임 (재제안 생략)")
+            else:
+                if progress_cb:
+                    progress_cb(f":triangular_ruler: 구조검증 — {len(_issues)}건 (클립 재사용/길이·시대/both) → 재작성")
+                log.info("RF structure gate: %s", _issues)
+                _fb = ("[구조검증] 아래 구조 문제를 고쳐서 다시 써라 (이야기·캡션 품질은 유지):\n- "
+                       + "\n- ".join(_issues)
+                       + (("\n\n[이전 피드백]\n" + prior_feedback) if prior_feedback else ""))
+                return _propose_realfootage_singlepass(target, context, progress_cb, prior_feedback=_fb)
     # PD 2026-06-05: NO cut cap — script decides length.
     # PD 2026-06-06: stamp the single-pass author so the render pipeline can
     # SKIP the VLM post-render caption rewrite. The single-pass captions are
