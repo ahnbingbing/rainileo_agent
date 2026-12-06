@@ -340,6 +340,10 @@ _LEO_TOKEN_KO = _re_canon.compile(r"레오")
 _LEO_TOKEN_EN = _re_canon.compile(r"\bLeo\b")
 _RYANI_TOKEN_KO = _re_canon.compile(r"랴니")
 _RYANI_TOKEN_EN = _re_canon.compile(r"\bRyani\b")
+# A run of the SAME species word (고양이 고양이 … / the cat the cat …) → one. The pre-Leo
+# name-neutralizer can duplicate a species word that already labels the pet in a title.
+_DUP_SPECIES_KO = _re_canon.compile(r"(고양이|강아지)(?:\s+\1)+")
+_DUP_SPECIES_EN = _re_canon.compile(r"\b(the cat|the dog)(?:\s+\1)+\b", _re_canon.IGNORECASE)
 
 
 def clean_pd_notes(s: "str | None") -> str:
@@ -374,6 +378,12 @@ def correct_preleo_pet_names_text(text: str, captured_iso: "str | None") -> str:
     if not pet_exists_on("ryani", captured_iso):
         text = _RYANI_TOKEN_KO.sub("강아지", text)
         text = _RYANI_TOKEN_EN.sub("the dog", text)
+    # Collapse a species word the substitution duplicated against an adjacent species LABEL:
+    # a packaging title "고양이 레오 vs 강아지 랴니" becomes "고양이 고양이 vs ..." after 레오→고양이
+    # (PD 2026-12-06, "고양이 고양이" shipped on 2 live-scheduled 12-08 titles). Adjacent identical
+    # species words are never legitimate — fold any run back to one (KO + EN, any trailing particle).
+    text = _DUP_SPECIES_KO.sub(r"\1", text)
+    text = _DUP_SPECIES_EN.sub(r"\1", text)
     return text
 
 # ──────────────────────────────────────────────────────────────────────
