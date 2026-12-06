@@ -5307,15 +5307,29 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
             log.warning("RF segment-reuse check failed: %s", e)
             _overlaps2 = []
         if _overlaps2:
-            if progress_cb:
-                progress_cb(f":mag: 구간중복 — 같은 클립의 이미 쓴 구간 재사용 "
-                            f"{len(_overlaps2)}건 → 재작성")
-            _fb = ("[구간중복] 아래 컷이 최근 에피소드에서 이미 쓴 클립 구간과 겹친다. 같은 "
-                   "클립을 쓰려면 겹치지 않는 다른 trim_start로 바꾸거나 다른 클립으로 교체하라:\n"
-                   + "\n".join(_overlaps2)
-                   + (("\n\n[이전 피드백]\n" + prior_feedback) if prior_feedback else ""))
-            return _propose_realfootage_singlepass(target, context, progress_cb,
-                                                   prior_feedback=_fb)
+            # PD 2026-12-06 (determinism refactor Stage 1): VERIFY-ONLY. A segment overlap is a
+            # DETERMINISTIC constraint already enforced UPSTREAM by RF_AUTO_TRIM_SHIFT (above) AND
+            # re-applied at render time by the cameraman segment-shift (cameraman ~1544, free-window
+            # relocation + persist), with reviewer._clip_reuse_gate as the $0 post-render lockstep
+            # net. Re-running the Opus Writer here was a redundant inner re-propose — a code-checkable
+            # constraint forcing an LLM re-run, the grind root. A residual overlap is a no-free-window
+            # remnant the render-shift still resolves; log and proceed, do NOT re-propose.
+            # RF_SEGMENT_GATE_VERIFY_ONLY=0 restores the legacy re-write.
+            if os.getenv("RF_SEGMENT_GATE_VERIFY_ONLY", "1") != "0":
+                log.info("segment-reuse residual (verify-only, no re-propose): %s", _overlaps2[:3])
+                if progress_cb:
+                    progress_cb(f":mag: 구간중복 잔여 {len(_overlaps2)}건 — 렌더 트림-시프트+Giri 위임"
+                                f" (재제안 안 함)")
+            else:
+                if progress_cb:
+                    progress_cb(f":mag: 구간중복 — 같은 클립의 이미 쓴 구간 재사용 "
+                                f"{len(_overlaps2)}건 → 재작성")
+                _fb = ("[구간중복] 아래 컷이 최근 에피소드에서 이미 쓴 클립 구간과 겹친다. 같은 "
+                       "클립을 쓰려면 겹치지 않는 다른 trim_start로 바꾸거나 다른 클립으로 교체하라:\n"
+                       + "\n".join(_overlaps2)
+                       + (("\n\n[이전 피드백]\n" + prior_feedback) if prior_feedback else ""))
+                return _propose_realfootage_singlepass(target, context, progress_cb,
+                                                       prior_feedback=_fb)
     # PD 2026-06-06: persist the stage artifact so we can trace WHERE a
     # problem (e.g. subject/object reversal) was introduced.
     try:
