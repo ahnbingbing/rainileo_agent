@@ -4443,6 +4443,63 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
     except Exception as e:
         log.warning("writer-side underused reorder failed: %s", e)
         _avoid_overused = {}
+    # PD 2026-12-06 (determinism refactor Stage 3a): THEME-COOLDOWN by POOL CONSTRUCTION — the FINAL
+    # pool mutation, after the over-used-location cap AND the both-pet floor re-admit (so neither can
+    # re-introduce a cooled clip this strips). A cooled theme cluster (e.g. water aired < N days ago)
+    # only registers as THIS episode's theme when ≥ FOOTAGE_CLUSTER_MIN_HITS(2) cuts show it
+    # (episode_theme_clusters). So if the pool SURFACED to the Writer holds < min_hits clips of a
+    # cooled cluster, the Writer cannot build a cooled episode — title AND footage come out
+    # non-cooled by construction, with no title↔footage desync and no Opus re-run (the "code hands
+    # the LLM a cooldown-safe set", 선택↔작성 분리 light). Cap each cooled cluster to (min_hits-1) in
+    # the surfaced pool; floor-guarded like the location cap — never drop usable below 6, so a genuine
+    # water-only day keeps its clips and ships via the downstream exhaustion-waive instead of starving.
+    # both-pet is a priority-not-requirement, so deferring a cooled both-pet clip (→ fewer both-pet)
+    # is acceptable. The [테마쿨다운] gate downstream stays a bounded (1×) backstop for the residual
+    # title-only case. RF_THEME_POOL_CAP=0 reverts.
+    if os.getenv("RF_THEME_POOL_CAP", "1") == "1":
+        try:
+            from agents import concept_brainstorm as _cbp
+            _tw = max(1, int(os.getenv("RF_THEME_COOLDOWN_DAYS", "3")))
+            _cooled = set(_recent_theme_clusters(target, _tw))
+            for _sib in ((context or {}).get("batch_sibling_concepts") or []):
+                _cooled |= _cbp.theme_clusters(_sib.get("theme") or _sib.get("title") or "",
+                                               _sib.get("logline") or "")
+            if _cooled:
+                _cap_n = max(0, int(os.getenv("FOOTAGE_CLUSTER_MIN_HITS", "2")) - 1)
+                _ccon = _db()
+                _cl_cache: dict = {}
+
+                def _cooled_hit(_v):
+                    _aid = _v.get("asset_id") or _v.get("id")
+                    if not _aid:
+                        return set()
+                    if _aid not in _cl_cache:
+                        try:
+                            _cl_cache[_aid] = _cbp.footage_theme_clusters(_ccon, [_aid]) & _cooled
+                        except Exception:
+                            _cl_cache[_aid] = set()
+                    return _cl_cache[_aid]
+
+                _kept, _deferred, _seen = [], [], {}
+                for _v in avail_videos:  # fresh-first order → the freshest cooled clip is kept
+                    _hit = _cooled_hit(_v)
+                    if _hit and all(_seen.get(_c, 0) >= _cap_n for _c in _hit):
+                        _deferred.append(_v)
+                    else:
+                        for _c in _hit:
+                            _seen[_c] = _seen.get(_c, 0) + 1
+                        _kept.append(_v)
+                if _deferred and len(_kept) >= 6:
+                    avail_videos = _kept
+                    if progress_cb:
+                        progress_cb(f":ocean: 테마쿨다운 풀캡 — 최근 {_tw}일 테마"
+                                    f"({', '.join(sorted(_cooled))}) 초과 클립 {len(_deferred)}개 "
+                                    f"이번 풀서 보류(제목·footage 모두 비쿨다운 유도)")
+                elif _deferred:
+                    log.info("theme pool-cap waived (floor<6): kept=%d deferred=%d cooled=%s",
+                             len(_kept), len(_deferred), sorted(_cooled))
+        except Exception as _e:
+            log.warning("theme pool-cap failed: %s", _e)
     # PD 2026-06-14: bring SEGMENT-level freshness to the normal singlepass path. The
     # one-take path already picks a non-overlapping trim (_free_trim_start); singlepass
     # had ONLY whole-clip cooldown, so once that expired a reused clip could come back
