@@ -29,7 +29,7 @@
 3. **기록·기존코드 안 쓰고 재발명 금지(신생아 회귀).** → knowledge 시스템이 이걸 systemic 수정. 우리 강점=경험+기록.
 
 ## 열린 것 / 다음 (협의하며)
-- **deep-research verify 버그** (PD "별도로 잡아야") — 검증 서브에이전트가 WebSearch+강제스키마 조합에서 StructuredOutput 안 부르고 산문종료→전부 abstain인데 "refuted"로 오표기. 스크립트는 공용 하네스. 지식체계 다음 순번(PD 지정).
+- **★ deep-research verify 버그 → 업스트림 리포트(approach #1, PD 확정)** — 다음 세션 작업. 전용 노트에 근본·증거·제안 수정까지 다 정리해둠: **`notes/TODO_deep_research_verify_bug.md`**. ★스코프 주의=우리 레포 아님, Claude Code **네이티브 바이너리 내장 스킬**(전역 영향)→바이너리 수정 금지, 업스트림 버그 리포트만 작성(approach #2 로컬 패치본은 PD 선택 안 함). 근본=verify 투표원이 WebSearch+강제스키마 조합에서 StructuredOutput 미호출→전부 abstain인데 summary가 "refuted/inconclusive"로 오표기(abstain≠refuted).
 - **knowledge 시스템 반복** — PD "중간에 또 볼 것 같다". P1 업그레이드 후보: 하이브리드(dense 재사용 asset_embed + rerank), SessionStart에 통째로드→검색 전환, 인덱스 nightly 재생성. 지금은 BM25-only 최소.
 - **RF hardcut 플립 잠정** — 메모리레인 전환 어떻게 갈지 PD와 확정(클린컷/미세디졸브/케이스별).
 - **AKC·Y1 수정 라이브 검증** — 다음 RF 배치 렌더되면 스팟체크(유료 E2E 반복 금지).
