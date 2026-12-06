@@ -4622,6 +4622,28 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
             if isinstance(_lst, list):
                 rf_context[_k] = [{kk: vv for kk, vv in v.items() if kk not in _MAP_BEATS}
                                   if isinstance(v, dict) else v for v in _lst]
+    # PD 2026-12-06 (determinism refactor Stage 2): stamp per-clip `valid_pets` DETERMINISTICALLY
+    # from each clip's capture date so the Writer is constrained UP FRONT — it must not name a pet
+    # that did not exist when the clip was shot (a pre-Leo cat is NOT 레오). This is the upstream
+    # primary enforcement; canon.correct_preleo_pet_names_text stays as the $0 verify-only backstop.
+    # Root of the "고양이 고양이" doubling: Writer named 레오 on a pre-Leo clip → backstop rewrote
+    # 레오→고양이 beside an existing 고양이 label. pet_exists_on returns True on missing date (never
+    # over-constrains). RF_VALID_PET_NAMES=0 reverts to backstop-only.
+    if os.getenv("RF_VALID_PET_NAMES", "1") != "0":
+        try:
+            from agents import canon as _canon_vpn
+            def _vpn(_date):
+                return [n for (k, n) in (("ryani", "랴니"), ("leo", "레오"))
+                        if _canon_vpn.pet_exists_on(k, _date)]
+            for _k in ("available_videos", "archive_videos", "long_clip_candidates",
+                       "available_photos"):
+                _lst = rf_context.get(_k)
+                if isinstance(_lst, list):
+                    for _v in _lst:
+                        if isinstance(_v, dict) and _v.get("date"):
+                            _v["valid_pets"] = _vpn(_v.get("date"))
+        except Exception as _e:
+            log.warning("valid_pets stamp failed: %s", _e)
     user = json.dumps(rf_context, ensure_ascii=False, default=str)
     # PD 2026-12-01: the EXISTENCE MAP stands at the FRONT (앞단) — the Writer reads "무엇이
     # 실존하는가" BEFORE the mechanical pool, and composes FROM it. Prepend, then consume
