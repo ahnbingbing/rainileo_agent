@@ -614,7 +614,16 @@ def footage_theme_clusters(con, asset_ids) -> set[str]:
         return out
     for sd, ltag, ltype, gw, act in rows:
         out |= theme_clusters(sd or "", ltag or "", ltype or "")
-        if gw in ("ocean", "inland_water") or act == "swimming":
+        # PD 2026-12-06: `geo_water=inland_water` is a NOISY water signal — real-DB audit found 23/23
+        # inland_water-only clips were dry walks (낙엽·데크·돌길) near a water feature (coarse reverse-
+        # geocoding), while scene_description caught all 79 real water clips with 0 false positives. So
+        # trust the high-precision pixel signal (sc via theme_clusters above) + activity=swimming; drop
+        # inland_water, keep ocean (reliable, and effectively absent). This de-noises BOTH this cap and
+        # the reviewer_macro theme-cooldown that share this fn (they were false-firing water cooldowns
+        # on walks). FOOTAGE_WATER_TRUST_INLAND=1 restores the legacy inland_water trust.
+        _gw_water = gw == "ocean" or (gw == "inland_water"
+                                      and os.getenv("FOOTAGE_WATER_TRUST_INLAND", "0") == "1")
+        if _gw_water or act == "swimming":
             out.add("water")
     return out
 
