@@ -1573,6 +1573,23 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   주 결정론 리팩터 척추와 동일(결정론 제약=코드 상류집행·LLM 창작만·게이트 verify-only): **예방+집행이 같은 함수 하나를 공유**해
   cap이 새 grind가 안 되고 재제안이 [물 보임]으로 수렴. 검증 전부 무료(실카드 9→5·컷2 무고·오탐 4종·풀 교차 0불일치).
   cf [[C_gpsground]]·[[cli_quality_drift_root]]·[[rf_selfheal_propose_cost]].
+- **C_foreignanimal. 외래 동물 클립은 "펫 이름 재작성"이 아니라 드롭 — 그리고 펫 존재-시점이 결정론 필터(12/7)** —
+  2020년 카페 **주황 코기** 클립이 scene_description에 "주황색 레오"로 인입(VLM이 주황 동물→레오 환각)돼 물/산책 RF의
+  cut1에 탑승. 렌더 그라운딩 게이트가 "orange dog (corgi)·양 펫 부재"로 정확히 잡았으나, pet-absent **드롭 조건이
+  `not cut_oa`**(외래동물 있으면 제외)라 **캡션만 중립화하고 코기는 그대로 방영**(EC8e0COOchg). ★원칙①=우리 펫이 한 프레임도
+  안 보이고 그라운딩이 보증 못 하면, 사람/풍경이든 **외래 동물이든 그 컷은 우리 콘텐츠가 아니다 → 드롭**(펫과 *함께* 있는 외래
+  동물은 보존). 견종-불일치 캡션 재작성은 외래동물을 영상에 남긴다. ★원칙②=애초 근본은 **펫 존재-시점**: 레오(고양이)=2025-11
+  입양이라 2020 클립엔 레오가 불가 — 이건 VLM 없이도 `pet_exists_on`으로 거를 수 있는 결정론 사실인데 인입 라벨이 무시했다
+  (S2 valid_pets가 *이름 쓰기*는 막아도 *풀 진입*은 못 막음). fix(5cc1a0a, RF_FOREIGN_ANIMAL_DROP)=게이트 드롭 확장;
+  잔여=인입 scene_description에서 존재-불가 펫명 스크럽 + 외래동물 자산 풀-제외는 후속. [[gps_location_grounding]]
+- **C_dawnalarm. 모니터링 경보 ≠ ground truth — 실로그를 먼저 읽어라, 그리고 ControlMaster는 소켓 디렉터리가 있어야 산다(12/7)** —
+  06:00 "RF 측정 실패/SSH 실패" 경보는 **배치가 아니라 측정 인프라** 문제였다: 03:00 배치는 정상 실행(S1 verify-only 4×·cat-cat
+  0·propose 18)됐고, 다만 **90분 런어웨이 타임아웃**으로 일부 슬롯이 빔. 근본=per-episode가 느림(직렬 VLM 3패스 ~43%) × self-heal
+  재제안. ★레버=VLM 입력 프레임은 4K 불필요 — action-grounded·grounding-gate가 풀4K를 추출하던 걸 1024px(grounded-truth가
+  이미 쓰던 폭)로 낮춰 디코드+업로드 절감(trim 720 proxy는 이미 ON). ★측정 실패 자체=Mac→VM 일회성 launchd가 ControlMaster
+  `ControlPath`는 줬지만 **`~/.ssh/sockets/`가 없어** ssh가 조용히 새 IAP 터널로 폴백→rate-limit. 소켓 디렉터리 mkdir이 해결
+  (durable: 배치 측정은 Mac-SSH 일회성이 아니라 VM-side cron이어야). ★메타=경보 하나로 "배치 실패"라 단정 말고 **실로그부터**(추정 말고
+  1차증거, 반복 교훈). [[vm_ssh_controlmaster]]·[[rf_render_stage_profiling]]·[[no_paid_e2e_for_verification]]
 - **C_grounding. 캡션/제목이 실재를 배신한다 — 서브젝트 소거·위치 오도, 그 답은 "주인의 설명"(9/18)** — PD: 둘 다 나온
   나들이인데 "레오만"으로 랴니를 지우고, 실외(카페 테라스)를 "집에서"로 서술, Giri 통과. 근본 3겹: ①생성기(특히
   grammar-copy Writer)가 서브젝트-존재/위치를 그라운딩 안 함 ②**grammar 렌더 경로가 표준 RF의 per-cut VLM 그라운딩
