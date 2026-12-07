@@ -48,6 +48,10 @@ echo "SUMMARIES_END"
 
 
 def _ssh_counts() -> dict | None:
+    # ControlMaster silently falls back to a FRESH IAP tunnel per call (→ rate-limit → the
+    # recurring "측정 실패/SSH 실패" false alarm) when the ControlPath socket dir doesn't exist.
+    # Ensure it before the gcloud ssh so the multiplexed tunnel is actually reused. (vm_ssh_controlmaster)
+    (Path.home() / ".ssh" / "sockets").mkdir(parents=True, exist_ok=True)
     b64 = base64.b64encode(VM_SNIPPET.encode()).decode()
     cmd = [
         "gcloud", "compute", "ssh", "rianileo-brain",

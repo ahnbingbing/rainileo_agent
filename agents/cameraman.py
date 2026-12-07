@@ -685,6 +685,19 @@ def _generate_scene_ref(set_description: str, out_path: Path,
     )
 
 
+# VLM frames don't need 4K — recent iPhone clips are 4K, and decoding + base64-uploading a
+# full-res frame to the grounding VLMs dominated the RF render (profiling: the 3 serial VLM
+# passes were ~43% of the 9-min render). A long edge of ~1024px keeps pets/breed/water/action
+# fully legible for judgment while cutting decode + upload. Applied ONLY to VLM input frames
+# (grounded-truth / action-grounded captions / grounding gate) — never to i2v anchors or render
+# output, which stay full-res. VLM_FRAME_MAX_PX=0 restores full-res VLM frames.
+def _vlm_frame_vf() -> "list[str]":
+    px = int(os.getenv("VLM_FRAME_MAX_PX", "1024"))
+    if px <= 0:
+        return []
+    return ["-vf", f"scale={px}:{px}:force_original_aspect_ratio=decrease"]
+
+
 def _extract_frame(video_path: Path, time_sec: float, out_jpg: Path) -> None:
     """Extract a single frame from a video at the given time, save as JPEG."""
     out_jpg.parent.mkdir(parents=True, exist_ok=True)
@@ -3463,7 +3476,7 @@ def _rf_action_grounded_captions(work_dir: Path, manifests: dict, anim_dir: Path
             jp = work_dir / f"_ac_{tag}_{t:.1f}.jpg"
             subprocess.run(["ffmpeg", "-y", "-nostats", "-loglevel", "error", "-ss",
                             f"{t:.2f}", "-i", str(mp4), "-frames:v", "1", "-q:v", "3",
-                            str(jp)], capture_output=False, timeout=15)
+                            *_vlm_frame_vf(), str(jp)], capture_output=False, timeout=15)
             if jp.exists() and jp.stat().st_size > 1000:
                 parts.append(_gt.Part.from_bytes(data=jp.read_bytes(), mime_type="image/jpeg"))
                 parts.append(f"[frame at {t:.1f}s]")
@@ -3921,7 +3934,7 @@ def _rf_caption_grounding_gate(work_dir: Path, manifests: dict, anim_dir: Path,
     def _frame_at(mp4: Path, t: float):
         jpg = work_dir / f"_gg_{mp4.stem}_{t:.1f}.jpg"
         subprocess.run(["ffmpeg", "-y", "-nostats", "-loglevel", "error", "-ss", f"{t:.2f}",
-                        "-i", str(mp4), "-frames:v", "1", "-q:v", "3", str(jpg)],
+                        "-i", str(mp4), "-frames:v", "1", "-q:v", "3", *_vlm_frame_vf(), str(jpg)],
                        capture_output=False, timeout=15)
         return jpg if (jpg.exists() and jpg.stat().st_size > 1000) else None
 
@@ -4017,8 +4030,16 @@ def _rf_caption_grounding_gate(work_dir: Path, manifests: dict, anim_dir: Path,
         # Authoritative grounding confirms a pet in this cut → not a pet-absent (human/scenery)
         # cut, even if these 2 frames missed it. Don't drop it.
         _grounded_any = bool((_grounding.get(tag) or {}).get("subjects"))
-        if _viewable and not _pet_seen and not cut_oa.strip() and not _grounded_any:
-            pet_absent_tags.append(tag)
+        # DROP when our pet is absent from every viewable frame and grounding doesn't vouch for it —
+        # whether the frames show only human/scenery (cut_oa empty) OR only a FOREIGN animal (cut_oa
+        # set but neither pet). The latter used to be excluded (kept for a breed-mismatch caption
+        # rewrite), which shipped the foreign animal in our episode — e.g. a 2020 cafe orange CORGI
+        # mis-ingested as '레오' (Leo the cat didn't exist until 2025-11) rode cut1 of a water/stroll
+        # RF with only its caption neutralized. A foreign animal ALONGSIDE our pet is fine (_pet_seen
+        # True → not dropped). RF_FOREIGN_ANIMAL_DROP=0 restores the legacy rewrite-only behavior.
+        if _viewable and not _pet_seen and not _grounded_any:
+            if not cut_oa.strip() or os.getenv("RF_FOREIGN_ANIMAL_DROP", "1") == "1":
+                pet_absent_tags.append(tag)
         # Finished-product source (PD 2026-07-12): if the source already carries baked-in
         # caption text / stickers / hearts, it's an edited short, not raw footage — never
         # layer our captions on it (XBeEe1saTwk did exactly that). Drop the cut.
