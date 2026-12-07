@@ -201,8 +201,27 @@ def call_user_only(prompt: str, *, max_tokens: int = 4000) -> str:
     return call_text_cascade("", prompt, max_tokens=max_tokens)
 
 
-# Anthropic Sonnet $/1M tokens: (input, cache-write, cache-read, output).
-_CACHED_RATE = (3.0, 3.75, 0.30, 15.0)
+# Anthropic $/1M tokens by TIER: (input, cache-write-5m, cache-read, output). The cached cost
+# MUST be priced by the ACTUAL model — a hardcoded Sonnet rate silently under-counts ~5× when the
+# call ran on Opus (RF_CACHE_MODEL override), which made the ledger/cost-report lie and an
+# auto-recharge look unexplained (PD 2026-12-07). Pick the tier from the model string.
+_CACHE_RATES = {
+    "opus":   (15.0, 18.75, 1.50, 75.0),
+    "sonnet": (3.0, 3.75, 0.30, 15.0),
+    "haiku":  (0.80, 1.0, 0.08, 4.0),
+}
+
+
+def _cache_rate_for(model: str) -> tuple:
+    m = (model or "").lower()
+    if "opus" in m:
+        return _CACHE_RATES["opus"]
+    if "haiku" in m:
+        return _CACHE_RATES["haiku"]
+    return _CACHE_RATES["sonnet"]  # sonnet / unknown default
+
+
+_CACHED_RATE = _CACHE_RATES["sonnet"]  # back-compat alias (sonnet default)
 
 
 def _log_cached(model: str, u) -> None:
@@ -215,7 +234,7 @@ def _log_cached(model: str, u) -> None:
         cw = int(getattr(u, "cache_creation_input_tokens", 0) or 0)
         cr = int(getattr(u, "cache_read_input_tokens", 0) or 0)
         out = int(getattr(u, "output_tokens", 0) or 0)
-        ri, rw, rr, ro = _CACHED_RATE
+        ri, rw, rr, ro = _cache_rate_for(model)   # price by the ACTUAL model, not a fixed tier
         cost = (inp * ri + cw * rw + cr * rr + out * ro) / 1_000_000.0
         _led.log_call("anthropic", "text", price_key="anthropic_text_cached", model=model,
                       stage=os.getenv("CURRENT_STAGE") or _caller_label(),
