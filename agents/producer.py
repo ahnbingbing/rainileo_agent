@@ -292,6 +292,20 @@ def _gather_context(con: sqlite3.Connection, target: dt.date) -> dict:
                 sc = sc.replace(a, b)
             place = (g["geo_place"] or "").strip() or "내륙"
             sc = f"[지오: {place} · 바다 아님(맵)] {sc}"
+        # PD 2026-12-07: stamp the deterministic WATER-PRESENCE fact per clip so the Writer can OPEN a
+        # water-themed episode on a clip that actually SHOWS water and never captions a water feat over
+        # a dry clip (the '물사랑 제목인데 첫컷 낙엽' defect, mSxzNYavfGU). SAME classifier the Giri
+        # water gate uses (concept_brainstorm.water_signal_from_fields) → generator↔checker lockstep.
+        # Positive tag only (water clips are the minority) + geo_water=inland_water never asserts water.
+        try:
+            from agents.concept_brainstorm import water_signal_from_fields as _water_sig
+            _act = r["activity"] if "activity" in r.keys() else ""
+            _gw = g["geo_water"] if g else None
+            # classify on the RAW scene text (not the ocean-scrubbed `sc`, which could drop a water token)
+            if _water_sig(r["scene_description"] or "", _gw, _act).get("verdict") == "water":
+                sc = f"[물 보임] {sc}"
+        except Exception:
+            pass
         return sc[:300]
 
     def _extra_vlm(r) -> dict:

@@ -628,6 +628,85 @@ def footage_theme_clusters(con, asset_ids) -> set[str]:
     return out
 
 
+# ── Per-clip WATER-PRESENCE classifier (PD 2026-12-07) ──────────────────────
+# Root cause of "물사랑 제목인데 첫컷 낙엽/나뭇가지" (mSxzNYavfGU): a water episode admitted DRY
+# riverside clips (2018-12 winter leaf-walk / sand-branch) because they were grounded on LOCATION
+# (geo=자양동 강변, geo_water=inland_water) not on what the FRAME shows. scene_description plainly
+# said "마른 낙엽/나뭇가지" — the authoritative visual signal was ignored. The fix (PD's hybrid):
+# decide water-presence from the FOOTAGE, with scene_description as the authority and geo/activity
+# as a majority-vote tiebreaker ONLY when the scene is silent. Mirrors the asymmetry we learned the
+# hard way (gps_location_grounding): a location/pixel signal may REFUTE water but must not ASSERT it,
+# so geo_water=inland_water (river NEARBY, bank may be dry) is refute-only — it never votes FOR water.
+#
+# WATER_SCENE = water visibly on the FRAME (surface / immersion / in-water action). Deliberately
+# excludes bare "물", and the LOCATION words "물가"/"강변" (a riverbank can be bone-dry — cut3 proved
+# it), and "눈물/선물/물건" false-friends (we match water-SURFACE phrases, never lone 물).
+WATER_SCENE_PHRASES = (
+    "물속", "물 속", "물에 잠", "물에 들어", "물에 뛰", "물 위", "물이 튀", "물을 가르", "물을 첨벙",
+    "물장구", "물보라", "물방울", "첨벙", "강물", "냇물", "바다", "바닷", "해변", "해수", "호수",
+    "계곡", "개울", "하천", "수영", "헤엄", "분수", "수면", "파도", "물결", "수영장", "풀장",
+    "웅덩이", "잠수", "수중", "흠뻑 젖", "물에서 헤", "물에서 수",
+    "swim", "splash", "wading", "underwater", "river", "lake", "sea water", "ocean", "pool", "paddl",
+)
+# Positive DRY evidence — the scene confidently shows NO water (so scene casts a vote AGAINST). A
+# scene with neither a water phrase nor a dry indicator ABSTAINS (lets geo/activity decide).
+DRY_SCENE_INDICATORS = (
+    "마른", "낙엽", "모래사장", "모래밭", "흙", "먼지", "풀밭", "잔디", "실내", "방 안", "소파",
+    "침대", "카페", "책상", "식탁", "담요", "이불", "눈밭", "눈 위", "눈을", "자갈", "돌무더기",
+    "보도블록", "아스팔트", "콘크리트", "낙엽이", "마당",
+)
+
+
+def water_signal_from_fields(scene_description, geo_water, activity) -> dict:
+    """Pure classifier (no DB) — the single source of truth both the UPSTREAM prompt label
+    (producer._ground_truth_sc) and the DOWNSTREAM Giri gate (reviewer) share, so the generator
+    and checker can never drift (the recurring lockstep lesson). Returns {'verdict':'water'|'dry',
+    'basis':'scene'|'vote','votes':{...}}.
+
+    water (scene): scene_description contains a water-surface/immersion/in-water-action phrase.
+    dry  (scene) : no water phrase AND a dry indicator present → scene casts a confident NO vote.
+    else (silent): majority of {scene(abstain), geo==ocean, activity==swimming}; needs ≥2 FOR to
+                   call water (a lone structural signal can't overturn a silent scene — asymmetry;
+                   geo_water=inland_water NEVER votes FOR — refute-only)."""
+    out = {"verdict": "dry", "basis": "scene", "votes": {}}
+    sc = (scene_description or "").lower()
+    gw = (geo_water or "")
+    act = (activity or "").lower()
+    if any(p in sc for p in WATER_SCENE_PHRASES):
+        out["verdict"], out["basis"] = "water", "scene"
+        return out
+    scene_vote = (-1 if any(d in sc for d in DRY_SCENE_INDICATORS) else 0)  # -1=NO, 0=abstain
+    geo_vote = 1 if gw == "ocean" else 0            # inland_water/none/NULL never vote FOR (refute-only)
+    act_vote = 1 if act in ("swimming", "splashing") else 0
+    out["basis"] = "vote"
+    out["votes"] = {"scene": scene_vote, "geo": geo_vote, "activity": act_vote}
+    fors = geo_vote + act_vote
+    against = 1 if scene_vote < 0 else 0
+    out["verdict"] = "water" if fors >= max(2, against + 1) else "dry"
+    return out
+
+
+def clip_water_signal(con, asset_id: str) -> dict:
+    """DB wrapper over water_signal_from_fields: does THIS clip actually SHOW water? Returns 'dry'
+    on any error / missing asset (fail safe: never assert water we cannot see)."""
+    out = {"verdict": "dry", "basis": "scene", "votes": {}}
+    if con is None or not asset_id:
+        return out
+    try:
+        row = con.execute(
+            "SELECT scene_description, geo_water, activity FROM assets WHERE asset_id=?",
+            (asset_id,)).fetchone()
+    except Exception:
+        return out
+    if not row:
+        return out
+    return water_signal_from_fields(row[0], row[1], row[2])
+
+
+def clip_shows_water(con, asset_id: str) -> bool:
+    return clip_water_signal(con, asset_id).get("verdict") == "water"
+
+
 def _concept_cut_asset_ids(concept: dict) -> list[list]:
     """Per-CUT asset-id lists for a concept/card payload: [[asset_id, secondary], ...]. A cut
     counts for a cluster once even if both its assets are water (no double-count)."""

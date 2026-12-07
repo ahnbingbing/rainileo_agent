@@ -1337,6 +1337,144 @@ def _false_first_water_gate(concept: dict | None, report: dict) -> None:
              report.get("판정"), report.get("점수"))
 
 
+# Water FEAT/identity a caption can SELL (concrete in-water action or '물개/물사랑' persona). High
+# precision — a cut claiming one of these must actually SHOW water. Excludes the mere location word
+# "물가" alone? No: "물가라면 뭐든 내 거" IS selling water-territory ownership on the footage, so it
+# counts — but "물가" as a bare place mention in a non-water caption is rare and low-harm. EN lower.
+_WATER_FEAT_CLAIMS = (
+    "수영", "헤엄", "풍덩", "물놀이", "물장구", "입수", "물개", "물 사랑", "물사랑", "물가라면",
+    "물만 보면", "물속", "물에 뛰", "물에 풍덩", "다이빙", "첨벙", "워터밤",
+    "swim", "splash", "dive", "paddl",
+)
+
+
+def _water_claim_coherence_gate(concept: dict | None, report: dict) -> None:
+    """Deterministic WATER title/caption-coherence cap (PD 2026-12-07, generalizes the ocean gate).
+
+    Root: mSxzNYavfGU shipped titled '강변에 풍덩! 물 사랑…🌊' but OPENED on a dry 2018-12 winter
+    leaf-walk (cut1) and a sand/branch clip (cut3) — their scene_description plainly shows NO water,
+    yet they were admitted to a water episode on LOCATION grounding (geo=강변/inland_water) and papered
+    over with water captions ('물가라면 뭐든 랴니 거예요'). The ocean gate only caught the narrow
+    바다-vs-inland lie; this is its water-general twin. Water-presence is decided by the FOOTAGE
+    (concept_brainstorm.clip_water_signal: scene authority + geo(ocean-only)/activity majority vote —
+    NEVER geo_water=inland_water asserting water). cut2's '강물…물에 잠겨' is clear-water, so a real
+    water hook is never mis-flagged.
+
+    Fires, for a WATER-THEMED episode only, on either (a) the HOOK (cut 1) showing no water — the
+    title sells water but the opening delivers leaves (훅 묻힘) — or (b) a cut whose own caption SELLS
+    a concrete water feat/persona over dry footage. Cap ≤5, 수정 필요. RF-scoped. GIRI_WATER_CLAIM_GATE=0
+    reverts."""
+    if not concept or (concept.get("render_style") or "") != "real_footage":
+        return
+    if os.getenv("GIRI_WATER_CLAIM_GATE", "1") == "0":
+        return
+    cuts = concept.get("cuts") or []
+    if not cuts:
+        return
+    try:
+        from agents.concept_brainstorm import clip_water_signal, theme_clusters
+    except Exception:
+        return
+
+    def _cut_text(c: dict) -> str:
+        blob = []
+        caps = c.get("captions") or []
+        if isinstance(caps, list):
+            for sc in caps:
+                if isinstance(sc, dict):
+                    blob.append(str(sc.get("ko", "")))
+                    blob.append(str(sc.get("en", "")))
+                else:
+                    blob.append(str(sc))
+        for k in ("ko", "en", "caption"):
+            if c.get(k):
+                blob.append(str(c[k]))
+        return " ".join(blob)
+
+    try:
+        con = sqlite3.connect(str(ROOT / "data" / "agent.db"))
+    except Exception as e:
+        log.warning("water-claim gate DB open failed: %s", e)
+        return
+    try:
+        verdicts = []  # per-cut: "water"|"dry"
+        for c in cuts:
+            aid = c.get("asset_id") or c.get("secondary_asset_id")
+            verdicts.append(clip_water_signal(con, aid).get("verdict") if aid else "dry")
+    except Exception as e:
+        log.warning("water-claim gate classify failed: %s", e)
+        con.close()
+        return
+    finally:
+        try:
+            con.close()
+        except Exception:
+            pass
+
+    # Does the TITLE sell water? That is the promise cut1 must keep. (footage-water alone does NOT
+    # make it a "water episode" — a 산책 montage with 2 incidental water cuts shouldn't force a dry
+    # hook to be a defect; only a water TITLE makes a dry opening a betrayed promise.)
+    title_blob = " ".join(str(concept.get(k, "")) for k in ("title", "narrative_oneliner", "theme"))
+    title_water = "water" in theme_clusters(title_blob)
+
+    hits: list[str] = []
+    bad_cuts: list[dict] = []
+
+    # (a) HOOK shows no water while the TITLE sold water — the opening betrays the title's promise.
+    if title_water and verdicts and verdicts[0] == "dry":
+        c0 = cuts[0]
+        label = c0.get("beat") or c0.get("tag") or "cut1"
+        hits.append(f"훅({label}) 물 없음")
+        bad_cuts.append({
+            "cut_number": 1,
+            "caption_text": _cut_text(c0).strip()[:120],
+            "what_clip_actually_shows": "건조한 footage(scene_description상 물 없음) — 물 테마 훅인데 물이 안 나옴",
+            "severity": "critical",
+        })
+
+    # (b) A cut whose caption SELLS a concrete water feat/persona over dry footage.
+    for i, c in enumerate(cuts, 1):
+        if verdicts[i - 1] != "dry":
+            continue
+        low = _cut_text(c).lower()
+        claimed = sorted({t for t in _WATER_FEAT_CLAIMS if (t.lower() if t.isascii() else t) in low})
+        if claimed:
+            label = c.get("beat") or c.get("tag") or f"cut{i}"
+            hits.append(f"{label}:{'/'.join(claimed)}(물 없는 컷)")
+            if i != 1 or verdicts[0] != "dry":  # cut1 already logged by (a) if dry
+                bad_cuts.append({
+                    "cut_number": i,
+                    "caption_text": _cut_text(c).strip()[:120],
+                    "what_clip_actually_shows": "건조한 footage인데 캡션이 물 묘기/물 사랑 주장",
+                    "severity": "critical",
+                })
+
+    if not hits:
+        return
+
+    note = (f"물 테마 불일치 — 제목/캡션은 물(수영·풍덩·물사랑)을 파는데 해당 컷 footage엔 물이 없다"
+            f"(결정론 게이트): {', '.join(hits)}. 물이 실제로 보이는 컷으로 훅을 열거나, 물 없는 컷은 "
+            f"물 캡션을 빼고 그 순간(산책·탐색)을 정직하게 써라. (geo 강변≠화면에 물)")
+    prev = report.get("가장_큰_문제", "") or ""
+    report["가장_큰_문제"] = note if (not prev or "없" in prev[:6]) else f"{note} / {prev}"
+    try:
+        report["점수"] = min(int(report.get("점수", 10)), 5)
+    except Exception:
+        report["점수"] = 5
+    if report.get("판정", "") in ("업로드", "즉시 업로드", "소폭 수정 후 업로드", ""):
+        report["판정"] = "수정 필요"
+    report["최종_결정"] = report.get("판정", "수정 필요")
+    report["_water_claim_override"] = note
+    if bad_cuts:
+        ms = report.get("caption_vs_clip_mismatches")
+        if not isinstance(ms, list):
+            ms = []
+        ms.extend(bad_cuts)
+        report["caption_vs_clip_mismatches"] = ms
+    log.info("water-claim coherence gate FIRED: %s → 판정=%s 점수=%s", hits,
+             report.get("판정"), report.get("점수"))
+
+
 # Ocean-claim tokens (high precision). EN matched against a lowercased blob.
 _GEO_OCEAN_TOKENS = (
     "바닷가", "바닷물", "바다", "해변", "해안", "모래사장", "백사장", "파도",
@@ -2420,6 +2558,15 @@ def review(video: Path, storyboard: list[dict] | None = None,
         _geo_ocean_claim_gate(concept, report)
     except Exception as e:
         log.warning("Geo-ocean-claim gate failed: %s", e)
+
+    # Water title/caption coherence (PD 2026-12-07): generalizes the ocean gate to the whole water
+    # theme. An episode that sells water (title 풍덩/물사랑/🌊 or ≥2 water cuts) must OPEN on water and
+    # must not caption a water feat over a dry clip — the '물사랑 제목인데 첫컷 낙엽' defect (mSxzNYavfGU).
+    # Water-presence is read from the footage (scene authority, geo=inland_water refute-only).
+    try:
+        _water_claim_coherence_gate(concept, report)
+    except Exception as e:
+        log.warning("Water-claim coherence gate failed: %s", e)
 
     # Milestone '첫' grounding (PD 2026-12-01): a "첫 <경험>" claim is verified ONLY when our
     # milestone ledger holds that pet+experience AND this episode uses that clip — else it's an
