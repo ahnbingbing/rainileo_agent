@@ -1558,6 +1558,21 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   수거=2,025 복구한 바로 그 갭 + bounded scene 패스, GEO_SCENE_ENABLED killsw). E2E: places365-inland + 바다캡션 →
   스크럽+Giri cap≤5, NULL 대조는 미발화. (4) "첫" 일반 단정어(물 외) Giri 캡은 다음.
   cf [[C_grounding]]·[[grammar_rf_caption_grounding_gap]]·[[giri_title_defect_class]]·[[C_clipknowledgebackfill]].
+- **C_waterframe. 위치 신호는 물을 *반박*만 하지 *단정*하면 안 된다 — 테마 적합성은 geo가 아니라 화면이 정한다(12/7)** —
+  `mSxzNYavfGU`가 "강변에 풍덩! 물 사랑🌊" 제목인데 **첫 컷은 2018-12 겨울 낙엽 숲길, 중간 컷은 모래밭 나뭇가지**로 발행.
+  근본은 C_gpsground의 **반대 방향**이다: ocean 게이트는 "맵이 바다 아니라고 반박"(geo가 scene의 환각을 눌러줌)만 다뤘는데,
+  여기선 **geo=자양동 강변(inland_water)이 '물 있음'을 *단정***해 건조 클립을 물 에피에 넣고 캡션("물가라면 뭐든 랴니 거예요")으로
+  덮었다 — scene_description("마른 낙엽/나뭇가지")이 바로 옆에서 테마를 반박하는데 선택이 위치를 믿었다. ★원칙=[[C_gpsground]]의
+  비대칭을 테마 적합성으로 확장: **"화면에 물이 보이나"는 투표로 정할 사실이 아니라 scene_description에 적힌 사실**이고,
+  위치/픽셀은 물을 *반박*만(바다 아님)·*단정*은 금지(강 근처≠화면에 물). **fix(076b512, PD의 하이브리드)**: ①`concept_brainstorm.
+  water_signal_from_fields` — 생성기·검수기가 공유하는 **단일 분류기**(scene 권위; geo=inland_water는 refute-only로 FOR 투표
+  안 함; geo=ocean/activity=swimming은 scene이 침묵할 때만 다수결 tiebreaker). '강물에 풍덩'=clear-water라 진짜 물 훅은 오탐
+  안 됨 ②상류=`_ground_truth_sc`가 물 클립에 `[물 보임]` 스탬프(ocean 마커와 평행, 양 레인 chokepoint) ③하류=Giri
+  `_water_claim_coherence_gate`(ocean 게이트의 물-일반판, RF-scoped verify-only cap≤5: 물-제목인데 건조 훅, 또는 물 묘기
+  캡션인데 건조 컷; `GIRI_WATER_CLAIM_GATE`) ④프롬프트 rule1+훅 규칙이 마커 참조("물 제목이면 cut1은 [물 보임] 컷으로"). ★이번
+  주 결정론 리팩터 척추와 동일(결정론 제약=코드 상류집행·LLM 창작만·게이트 verify-only): **예방+집행이 같은 함수 하나를 공유**해
+  cap이 새 grind가 안 되고 재제안이 [물 보임]으로 수렴. 검증 전부 무료(실카드 9→5·컷2 무고·오탐 4종·풀 교차 0불일치).
+  cf [[C_gpsground]]·[[cli_quality_drift_root]]·[[rf_selfheal_propose_cost]].
 - **C_grounding. 캡션/제목이 실재를 배신한다 — 서브젝트 소거·위치 오도, 그 답은 "주인의 설명"(9/18)** — PD: 둘 다 나온
   나들이인데 "레오만"으로 랴니를 지우고, 실외(카페 테라스)를 "집에서"로 서술, Giri 통과. 근본 3겹: ①생성기(특히
   grammar-copy Writer)가 서브젝트-존재/위치를 그라운딩 안 함 ②**grammar 렌더 경로가 표준 RF의 per-cut VLM 그라운딩
