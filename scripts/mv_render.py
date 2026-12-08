@@ -101,14 +101,16 @@ def _cam_phrase(cam: str | None) -> str:
     return "Camera moves slowly and gently."
 
 
-def _camera_fixed(cut: dict) -> bool:
-    """True iff this cut's camera should not move at all → use Seedance's native `camera_fixed` param.
+def _camera_fixed(cut: dict, fast: bool = False) -> bool:
+    """True iff this cut can use Seedance's native `camera_fixed` param — pinning the CAMERA (spatial
+    anchor) while subjects still move (the Disen-Forcing split, by a structured param not a prompt
+    negation). Applies ONLY to genuinely static cuts; moving cuts (lateral/tilt/pan/zoom) are excluded
+    (they get a positive focal-length hold in the prompt instead).
 
-    camera_fixed pins the CAMERA (spatial anchor) while subjects still move — the Disen-Forcing split of
-    camera-anchor from subject-motion, done by a structured param instead of a prompt negation. It fits
-    ONLY genuinely static cuts; a lateral-track / tilt / pan cut must keep moving, so those are excluded
-    (they get a positive focal-length hold in the prompt instead, not this). Kill-switch MV_CAMERA_FIXED=0."""
-    if os.getenv("MV_CAMERA_FIXED", "1") == "0":
+    ★The Seedance FAST model REJECTS camera_fixed in i2v (HTTP 400 "not supported for
+    dreamina-seedance-2-0-fast"), so it is available on the STANDARD model only — on fast, static cuts
+    fall back to the prompt focal-length hold. Kill-switch MV_CAMERA_FIXED=0."""
+    if fast or os.getenv("MV_CAMERA_FIXED", "1") == "0":
         return False
     return _cam_phrase(cut.get("camera_move")) == "Camera holds still."
 
@@ -153,8 +155,10 @@ def _sanitize(motion: str) -> str:
     return m
 
 
-def motion_prompt(cut: dict) -> str:
-    """Compose the Seedance motion prompt: sanitized motion + camera pacing + positive char lock."""
+def motion_prompt(cut: dict, fast: bool = True) -> str:
+    """Compose the Seedance motion prompt: sanitized motion + camera pacing + positive char lock.
+    `fast` tells whether camera_fixed will be applied (standard model only) so static cuts on the fast
+    model still get the positive focal-length hold in the prompt."""
     motion = _sanitize(cut.get("motion_prompt") or cut.get("action") or "gentle idle motion")
     cam = _cam_phrase(cut.get("camera_move"))
     # Anti zoom-sawtooth (PD: "또 만들면 줌인 줌아웃 또 생길 것 같은데"). Seedance's default drift is to
@@ -164,7 +168,7 @@ def motion_prompt(cut: dict) -> str:
     #     no prompt text needed, so skip the focal-length line here (and drop its negation).
     #   • MOVING-but-not-zoom cuts (lateral/tilt/pan) can't use camera_fixed (it would kill the move),
     #     so they keep a POSITIVE focal-length hold (Seedance is negation-averse → not "do not zoom").
-    if not _camera_fixed(cut) and "pushes in" not in cam and "pulls back" not in cam:
+    if not _camera_fixed(cut, fast) and "pushes in" not in cam and "pulls back" not in cam:
         cam += " Keep a constant focal length so only the stated camera move happens."
     if not motion.endswith((".", "!")):
         motion += "."
@@ -190,13 +194,13 @@ def render_cut(cut: dict, out_dir: Path, *, seconds: int = 5, fast: bool = True)
         raise SystemExit(f"still missing on disk for {cut['tag']}: {still_p}")
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"{cut['tag']}.mp4"
-    prompt = motion_prompt(cut)
+    prompt = motion_prompt(cut, fast=fast)
     cmd = [sys.executable, str(SEEDANCE), "--mode", "i2v", "--image", still_p,
            "--prompt", prompt, "--seconds", str(seconds), "--ratio", "9:16", "--output", str(out)]
     if fast:
         cmd.append("--fast")
-    if _camera_fixed(cut):
-        cmd.append("--camera-fixed")   # native camera anchor-lock for genuinely static cuts (M1)
+    if _camera_fixed(cut, fast):
+        cmd.append("--camera-fixed")   # native camera anchor-lock, STANDARD model only (fast rejects it) (M1)
     print(f"==> {cut['tag']}: {Path(still_p).name} -> {out.name}")
     print(f"    {prompt[:120]}")
     r = subprocess.run(cmd, cwd=str(ROOT))
