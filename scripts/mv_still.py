@@ -149,7 +149,8 @@ _REAR_CAMERA = ("CAMERA IS BEHIND THE SUBJECTS looking forward from the rear: we
 
 
 def build_prompt(cut: dict, style: str | None = None, canonical: bool = False,
-                 scene_setting: str | None = None, rear: bool = False) -> str:
+                 scene_setting: str | None = None, rear: bool = False,
+                 motion_anchor: bool = False) -> str:
     """Assemble the gpt-image EDIT prompt following the OFFICIAL guide (notes/model_prompting_guides.md
     §gpt-image): edit-framing + hierarchical labeled order SCENE → SHOT → DETAIL/ACTION → KEEP →
     EXCLUDE → medium, short segments, and NO self-contradiction.
@@ -177,9 +178,16 @@ def build_prompt(cut: dict, style: str | None = None, canonical: bool = False,
         return " ".join(p for p in parts if p)
 
     _, identity = _refs_and_identity(cut.get("subject", "both"))
+    # P2 boundary continuity: the LAST reference is the previous shot's ending frame. Separate the two
+    # anchor roles (Disen/Relax-Forcing) — POSITION/POSE flows from it, IDENTITY stays locked to the
+    # character photos (star-shaped, never a chain that accumulates drift). Positive-phrased.
+    cont = ("CONTINUITY: the LAST reference image is the previous shot's ending moment — begin this shot "
+            "as the very next instant, letting the animals' positions, posture and gaze flow smoothly from "
+            "it, while each animal's identity and markings stay locked to the character reference photos.") \
+        if motion_anchor else ""
     parts = [head, scene, (f"SHOT — {framing}" if framing else ""),
              (_REAR_CAMERA if rear else ""),
-             (f"ACTION: {detail}." if detail else ""),
+             (f"ACTION: {detail}." if detail else ""), cont,
              f"KEEP SUBJECTS (preserve from the reference photos): {identity}",
              (f"KEEP WORLD: {world}" if world else ""),
              (CANONICAL_LOCK if canonical else ""), PHYSICS, exclude, PHOTO]
@@ -194,13 +202,40 @@ def _next_version(out_dir: Path, tag: str) -> int:
     return (max(nums) + 1) if nums else 1
 
 
+def extract_end_frame(mp4_path: str, out_path: Path, *, frac: float = 0.97) -> Path | None:
+    """Grab a near-final clean frame of an i2v clip = the pose/position the NEXT cut's still should
+    continue FROM (P2 boundary overlap). frac<1 skips the very last frame (often a fade/compression
+    tail). Returns the written path or None. Free (ffmpeg)."""
+    import subprocess
+    mp4 = Path(mp4_path)
+    if not mp4.exists():
+        return None
+    try:
+        dur = float(subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(mp4)],
+            capture_output=True, text=True, timeout=20).stdout.strip() or 0)
+    except Exception:  # noqa: BLE001
+        dur = 0.0
+    t = round(max(0.0, dur * frac), 2)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run(["ffmpeg", "-y", "-ss", str(t), "-i", str(mp4), "-frames:v", "1", str(out_path)],
+                       capture_output=True, timeout=30)
+    except Exception:  # noqa: BLE001
+        return None
+    return out_path if out_path.exists() and out_path.stat().st_size > 0 else None
+
+
 def gen_still(cut: dict, out_dir: Path, *, size: str = "1024x1536", style: str | None = None,
-              canonical_ref: str | None = None, scene_setting: str | None = None) -> Path:
+              canonical_ref: str | None = None, scene_setting: str | None = None,
+              motion_anchor: str | None = None) -> Path:
     """Generate one still for a cut via gpt-image-2 ref-lock. Version-managed (no overwrite).
     `canonical_ref` = a per-MV canonical asset reference image (the recurring car + pets at correct
     relative size). Added to the ref-lock so the CAR/wheel/pet-size are anchored by IMAGE, not just
     text — the fix for cross-shot drift (research: canonical reference per recurring entity).
-    `scene_setting` = this cut's scene location/time-of-day (kept coherent across the scene)."""
+    `scene_setting` = this cut's scene location/time-of-day (kept coherent across the scene).
+    `motion_anchor` = the PREVIOUS cut's ending frame (P2): added as the LAST ref so pose/position flow
+    across the boundary while identity stays on the character refs. Opt-in (MV_BOUNDARY_ANCHOR=1)."""
     from openai import OpenAI
     client = OpenAI()
     refs, _ = _refs_and_identity(cut.get("subject", "both"))
@@ -214,7 +249,14 @@ def gen_still(cut: dict, out_dir: Path, *, size: str = "1024x1536", style: str |
     use_canon = bool(canonical_ref) and Path(canonical_ref).exists() and not drop_canon
     if use_canon:
         refs = list(refs) + [canonical_ref]
-    prompt = build_prompt(cut, style=style, canonical=use_canon, scene_setting=scene_setting, rear=rear)
+    # P2 boundary motion anchor — MUST be appended LAST (build_prompt's continuity clause references the
+    # LAST reference). Pose/position continuity only; identity stays star-shaped on the character refs.
+    use_anchor = (bool(motion_anchor) and Path(motion_anchor).exists()
+                  and os.getenv("MV_BOUNDARY_ANCHOR", "0") == "1")
+    if use_anchor:
+        refs = list(refs) + [motion_anchor]
+    prompt = build_prompt(cut, style=style, canonical=use_canon, scene_setting=scene_setting,
+                          rear=rear, motion_anchor=use_anchor)
     out_dir.mkdir(parents=True, exist_ok=True)
     tag = cut["tag"]
     ver = _next_version(out_dir, tag)
