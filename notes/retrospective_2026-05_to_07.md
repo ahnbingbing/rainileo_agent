@@ -3271,6 +3271,28 @@ Giri-거울을 지어 **PD를 게이트에서 빼라** — 이게 cli_quality_dr
   = 사람용 기록일 뿐. Fix=`_past_mv_themes`가 슬롯 ∪ **카탈로그 파싱**을 union(`_catalog_themes`, killsw MV_PAST_CATALOG),
   생성기(discovery exclude)+체커(freshness) 둘 다 자동 수혜. **일반화(§4.14-① 쌍둥이): 분석뿐 아니라 '사람이 유지하는 진실
   소스'도 소비처에 배선돼야 산다 — 안 읽는 카탈로그는 죽은 데이터와 같다.** 커밋 pending.
+- **★체커의 눈은 '입력'이 아니라 '출력'을 봐야 한다 — still 게이트는 승인 스틸(=첫 프레임)만 보고 i2v 모션
+  드리프트는 구조적으로 못 본다 (2026-12-08, 태풍이 MV, Turing Post "15+ forcing methods" 독해 계기).** 위 "실제
+  생성 스틸 몇 컷으로 검증"은 **스틸** 축이었는데, i2v는 한 겹 더 깊다: 스틸이 깨끗해도 Seedance가 **모션 중에**
+  길냥이를 소환하고(c15) 철망을 뜯는다 — 첫 프레임만 보는 still 게이트엔 영원히 안 보인다. Fix(Q1)=
+  `mv_physics_gate.inspect_i2v`가 렌더된 클립을 프레임 샘플(`openai_vision.frames_from_video`, RF 그라운딩과 같은
+  샘플러)→각 프레임 `inspect_still`→`gate_i2v`가 slug의 mp4들을 훑어 `mv_reviewer._vlm_i2v_checks`로 **final_qc**에
+  배선(still_qc는 렌더 전이라 no-op). 실제 결함본 검증: c15(고양이)→4/4 HIGH foreign-animal, c04(정상)→pass. ★
+  **일반화: generate→verify 파이프라인에서 게이트는 모델이 *먹은 것*(앵커/스틸)이 아니라 *뱉은 것*(출력)을 봐야
+  한다 — 앵커를 검증하면 통과하는데 출력은 드리프트한다. 이게 forcing 논문들의 'verify' 스텝의 우리판.**
+- **★cast-하드코딩 체커는 게스트 캐릭터에서 false-negative.** foreign-animal 체크가 "frenchie+cat"을 기대값으로
+  하드코딩 → 태풍이(랴니의 진돗개 친구) 컷의 길냥이가 **'기대된 cat'으로 읽혀** c15를 놓쳤다(스틸 게이트조차 이 cast를
+  안 넘겨 잠복). Fix=`cast_and_checks_for(cut)` **한 소스**에서 per-cut cast+게스트 체크를 파생해 모든 게이트
+  호출부(gate_stills·`_vlm_still_checks`·gate_i2v)에 흘린다. **일반화: 체커의 '기대 집합'은 전역 상수가 아니라
+  item별 데이터여야 한다**([[gps_location_grounding]] "픽셀모델은 반박만"의 cast판 — 기대를 틀리게 고정하면 틀린 걸
+  정답으로 본다).
+- **곁다리(모델 파라미터 감사):** 같은 세션에 Seedance가 노출하는 param vs 우리가 보내는 param을 감사하니
+  `camera_fixed`가 **코드에 있는데 호출부 0**(dead-but-wired)이었다 — "do not zoom"이라는 **부정 텍스트**로 때우던 걸
+  static 컷은 네이티브 param(카메라-앵커 고정=Disen-Forcing)으로, moving 컷은 긍정 focal-hold로 대체(M1). i2v LOCK의
+  잔여 부정("never grows a tail"·"not fat/Shiba")도 제약 보존하며 긍정 assertion으로(P1, Seedance negation-averse).
+  **일반화: 프롬프트로 때우기 전에 모델 param을 감사하라 — 죽은-배선 param은 smell이고, 네이티브 param이 부정
+  텍스트보다 구조적으로 강하다.** 커밋 d14f70f, 전부 killsw(MV_PHYSICS_GATE_I2V·MV_CAMERA_FIXED), blast=MV 레인 한정.
+  남은 플랜=notes/mv_consistency_plan.md(Phase 1 경계 연속성·Phase 2 품질→최종 태풍이 negation-free E2E).
 
 ## §4.12 C_mvreflock — 레퍼런스는 "프레임단위로 실제 분석"하고, 연속성은 "소품/세팅까지 락"한다 (2026-11-24, 네온 미드나잇 크루즈 MV)
 
