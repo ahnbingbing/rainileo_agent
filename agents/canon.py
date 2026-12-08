@@ -47,7 +47,8 @@ LEO = {
     "species_en": "orange tabby cat",
     "sex_en": "MALE",                # he/him
     "sex_ko": "수컷",
-    "age_months": 10,                # grown young-adult now (~Ryani-sized). NEVER "veteran"/senior/11년차
+    "age_months": 10,                # STALE literal — use present_stage_ko('leo') for text (date-derived:
+                                     # 사춘기 now, ~Ryani-sized). NEVER "veteran"/senior/11년차, NEVER "아기" present-day
     "eyes_en": "pale yellow-green / chartreuse",  # NOT gold, NOT amber
     # Born ~2025-09-25, rescued 2025-11-15. He CANNOT appear in any earlier footage —
     # an orange cat in pre-2025 clips is a different/stray cat, NOT Leo. (PD 2026-06-22:
@@ -115,6 +116,28 @@ def age_era_at(pet: str, captured_iso: str) -> str:
     if months < young_max:
         return "어린"
     return ""
+
+
+def present_stage_ko(pet: str = "leo") -> str:
+    """PRESENT-DAY life-stage label for a pet, DERIVED from the birth date so it never goes
+    stale (PD 2026-12-08). Leo's age was hardcoded ('8개월'→'10개월') and drifted: months
+    pass but the literal didn't, so present-day Leo kept reading as '아기 고양이' long after he
+    outgrew it. Compute instead: Leo born 2025-09-25 → 사춘기(adolescent) through ~2027-03, then
+    성묘. A genuine 2025 baby CLIP is still '아기 레오 시절' via age_era_at (that is date-grounded
+    to the CLIP's capture date) — '아기' describes the past footage, never present-day Leo.
+    Cat thresholds 아기<6mo·사춘기<18mo·성묘≥; Ryani is a fixed senior (handled by age_years)."""
+    import datetime as _dt
+    rec = {"ryani": RYANI, "leo": LEO}.get((pet or "").strip().lower())
+    if not rec or not rec.get("exists_from"):
+        return ""
+    try:
+        born = _dt.date.fromisoformat(rec["exists_from"][:10])
+        months = (_dt.date.today() - born).days / 30.44
+    except Exception:
+        return ""
+    if "cat" not in (rec.get("species_en") or ""):
+        return ""
+    return "아기 고양이" if months < 6 else ("사춘기 고양이" if months < 18 else "성묘(어른 고양이)")
 
 
 # ── Deterministic canon age/year corrector ────────────────────────────
@@ -446,7 +469,7 @@ LEO_MARKING = (
     "generated: pale yellow-green / chartreuse eyes (NOT gold or amber), white chin "
     "tuft, lean young-adult body, natural real-cat face and proportions. Do not "
     "warp, plasticize, or redraw his face."
-    " SIZE: Leo has grown into a young-adult cat (~10 months) roughly the SAME size as "
+    " SIZE: Leo has grown into an adolescent/young-adult cat (~1-year-old) roughly the SAME size as "
     "Ryani — in a present-day two-shot render him COMPARABLE in size to the small French "
     "Bulldog, a full-grown cat, NOT a tiny kitten (the wink-cut failure was a baby-sized "
     "Leo dwarfed by adult Ryani). He stays lean and agile against her stocky build, so she "
@@ -483,7 +506,7 @@ RYANI_IMAGE_CANON = (
     "this scene's action actually calls for it; otherwise keep her head/face up.")
 
 LEO_IMAGE_CANON = (
-    "Leo — REAL orange tabby cat, MALE (he/him, young ~10 months). Pale "
+    "Leo — REAL orange tabby cat, MALE (he/him, adolescent/사춘기 ~1yr — NOT a kitten/baby). Pale "
     "YELLOW-GREEN / chartreuse eyes (NOT amber, NOT gold), white chin tuft, white "
     "whiskers, lean agile young-adult body, paler cream-orange cheeks and belly "
     "than the back. A REAL cat, not a cartoon. SIZE: a young-adult cat now grown to roughly "
@@ -498,7 +521,7 @@ CHARACTER_FACTS = (
     "⚠️ **종 절대 혼동 금지: 레오 = 고양이(cat, 주황 태비). 랴니 = 개(dog, 프렌치불독). "
     "절대 뒤바꾸지 마라.** 레오를 개로/랴니를 고양이로 쓰면 치명적 오류. "
     "('랴니엄마' = 레오가 랴니(개)를 부르는 애칭, 사람도 고양이도 아님.)\n"
-    "- **레오(레오)**: 10개월 **수컷** 고양이(주황 태비). 2025-11-15 떠돌이로 구조됨 → "
+    f"- **레오(레오)**: {present_stage_ko('leo')}(주황 태비, **수컷**). 2025-11-15 떠돌이로 구조됨 → "
     "랴니를 엄마로 여김('랴니엄마'는 레오 POV 호칭). 장난꾸러기·사냥꾼·매복 전문. "
     "**가끔 자기 꼬리를 잡으려고 빙빙 도는 꼬리잡기 놀이를 한다 (PD 2026-06-13, 귀여운 습성 — "
     "에피소드 소재로 활용 가능).** "
@@ -606,8 +629,9 @@ CHARACTER_FACTS = (
     "대개 바닥의 것(하비가 굴려준 사료·간식·냄새)을 먹거나 맡는 것이다. 두 펫이 나란히/앞뒤로 코를 바닥에 "
     "박고 있으면 '서로 코인사'가 아니라 '각자 바닥 사료·냄새에 몰두'다(서로를 향해 마주 보고 코가 맞닿을 때만 "
     "코인사).\n"
-    "- ⚠️ 위 목록에 없는 공포·능력·트레잇을 새로 지어내지 마라. 나이도 정확히(레오 10개월/"
-    "랴니 11살) — 뒤바꾸지 마라.\n"
+    f"- ⚠️ 위 목록에 없는 공포·능력·트레잇을 새로 지어내지 마라. 나이도 정확히 — 레오=**{present_stage_ko('leo')}**"
+    "(present-day; '아기 고양이'로 쓰지 마라 — 레오는 아기 때를 지났다. 진짜 2025년 아기 영상만 '아기 레오 시절'로), "
+    "랴니=11살 — 뒤바꾸지 마라.\n"
 )
 
 # Universal pet-rendering guardrails (injected into image/video prompts).
@@ -676,7 +700,7 @@ def canon_md_block() -> str:
     return (
         "## 캐릭터 canon (권위 — 고치려면 agents/canon.py 한 곳만)\n"
         f"- **{LEO['name_ko']} (Leo)** — {LEO['species_en']}, {LEO['sex_en']} "
-        f"(he/him), ~{LEO['age_months']}개월. Eyes: {LEO['eyes_en']} (NOT gold, NOT amber).\n"
+        f"(he/him), {present_stage_ko('leo')} (adolescent — NOT 아기/baby). Eyes: {LEO['eyes_en']} (NOT gold, NOT amber).\n"
         f"- **{RYANI['name_ko']} (Ryani)** — {RYANI['species_en']}, {RYANI['sex_en']} "
         f"(she/her), {RYANI['age_years']}살. {RYANI['tail']}; {RYANI['blaze']} "
         "(a fine line, NOT a wide splash).\n"

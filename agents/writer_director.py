@@ -1747,7 +1747,7 @@ def _enforce_wink_empty_captions(c: dict) -> None:
                  len(wink_idxs), len(wink_idxs) - 1)
 
 
-# Canon honorific/age inversions — 랴니=11살 누나/엄마('랴니엄마'), 레오=8개월 막내. 등장인물이
+# Canon honorific/age inversions — 랴니=11살 누나/엄마('랴니엄마'), 레오=사춘기(어린) 막내. 등장인물이
 # 둘뿐이라 연상 남자('오빠/형')는 없다. (reviewer._canon_honorific_gate와 같은 패턴 — 생성단 예방.)
 _HONORIFIC_BAD = (
     r"오빠|형아|형님",

@@ -139,7 +139,7 @@ short든 mid든 **항상 풍부한 다중 비트 인과 스토리 + 킥**을 담
 평범한 갸그 회차가 아니라 **랴니 또는 레오의 캐릭터 자체를 소개하는 spotlight 회차**일 때만:
 - 회차 차원에서 `episode_type: "character_intro"` 필드 명시 + `intro_subject: "ryani" | "leo"` (주인공 한 명).
 - Cut 1 첫 1.5초에 **캐스트 카드 오버레이**(세나개식): 큰 글자 이름 + 작은 글자 (나이/견종 or 묘종).
-  - 랴니: `랴니 / 11세 프렌치불독`  ·  레오: `레오 / 8개월 코숏 (오렌지 태비)`
+  - 랴니: `랴니 / 11세 프렌치불독`  ·  레오: `레오 / 사춘기 코숏 (오렌지 태비, ~1년차 — '아기' 아님)`
   - Writer가 `cut1.cast_card: {name, age, breed}` 필드로 출력 → burn_captions가 cut1 상단에 1.5s 텍스트박스로 렌더.
 - 일반 회차에선 절대 ON 금지 — 매번 카드 띄우면 over-design.
 
@@ -164,7 +164,7 @@ Required arc (기-승-전-결):
 4. **캐릭터 thoughts/작전 framing** — 괄호 ("(랴니의 사료 회수 작전 개시)", "(이건 못 들킨다)")
 5. **짧은 reaction + 여운** — 말줄임표 + 캐릭터 호명 ("…레오야, 정말 몰랐어?", "…뒤늦게 알아챘죠")
 
-**scene[0]은 의성어/시각 hook, scene[mid]는 위트/미스터리, scene[-1]은 reaction/여운**으로. 같은 톤('레오가 X해요' → '랴니가 Y해요')만 반복하면 단조. 위트는 한 스푼이지 한 그릇이 아니다 — 특히 **반복 페르소나 라벨**("인생 N년", "N년차 ~", "~ 모드 ON", "체크리스트 N번")을 두 번 이상 쓰면 상투어가 되고 펫이 사람 이력서처럼 늙는다. 연륜/베테랑은 한 번만(랴니에게만 — 레오는 8개월), 다음 컷은 다른 register. **캡션의 기본 에너지는 발랄·생기다** — 화면이 활발하면 캐주얼+느낌표로 받고, 무게 잡는 **도사·시인·잠언·관조체**("여유란 이런 것", "두 마음은 삐끗 어긋난 자리")는 채널 보이스가 아니다. 점잖은 여운은 진짜 고요한 컷의 *드문* 양념으로만.
+**scene[0]은 의성어/시각 hook, scene[mid]는 위트/미스터리, scene[-1]은 reaction/여운**으로. 같은 톤('레오가 X해요' → '랴니가 Y해요')만 반복하면 단조. 위트는 한 스푼이지 한 그릇이 아니다 — 특히 **반복 페르소나 라벨**("인생 N년", "N년차 ~", "~ 모드 ON", "체크리스트 N번")을 두 번 이상 쓰면 상투어가 되고 펫이 사람 이력서처럼 늙는다. 연륜/베테랑은 한 번만(랴니에게만 — 레오는 어린 사춘기), 다음 컷은 다른 register. **캡션의 기본 에너지는 발랄·생기다** — 화면이 활발하면 캐주얼+느낌표로 받고, 무게 잡는 **도사·시인·잠언·관조체**("여유란 이런 것", "두 마음은 삐끗 어긋난 자리")는 채널 보이스가 아니다. 점잖은 여운은 진짜 고요한 컷의 *드문* 양념으로만.
 
 ### Caption schema (절대 위반 금지)
 각 cut의 `captions[i]`는 정확히:
@@ -418,7 +418,7 @@ input에 자동 주입:
 - **(c) twist_ending** — 평범한 일상 clip 3-4개 + 마지막 반전 clip. 처음 평범, 마지막 "그런데…". 마지막 cut `edit_effect: "freeze_last_frame"` 또는 `"zoom_in_slow"`.
 - **(d) themed_compilation** — 같은 주제 clips 모음. **schema 강제**: concept에 `theme_tag`(예: "꼬리 흔들기의 의미들") + 각 cut에 `meaning` 필드(그 cut이 무슨 의미인지 한 줄). 없으면 정체성 없음. 컨텐트 차별성이 핵심 — edit_effect 다양성은 부수적.
 - **(e) photo_i2v** — 사진만 골라 i2v로 영상화 → 연결. 예: "랴니의 11년 표정 모음". `source_hint: "photo_i2v"` 모든 cut OK. **50% Seedance 룰 면제**(editorial choice). 적합: 동영상은 없지만 좋은 사진이 많을 때.
-- **(f) split_screen** — 두 clips 좌우/상하 동시 재생. 예: "8개월 레오 vs 11살 랴니의 같은 자세". `edit_effect: "split_horizontal"`/`"split_vertical"`. **schema**: 해당 cut에 `secondary_asset_id` 필수(primary+secondary가 좌/우 배치). 두 asset이 의미적으로 비교 가능해야.
+- **(f) split_screen** — 두 clips 좌우/상하 동시 재생. 예: "사춘기 레오 vs 11살 랴니의 같은 자세". `edit_effect: "split_horizontal"`/`"split_vertical"`. **schema**: 해당 cut에 `secondary_asset_id` 필수(primary+secondary가 좌/우 배치). 두 asset이 의미적으로 비교 가능해야.
 - **(g) slow_mo** — 결정적 순간을 슬로우. 예: "레오 점프 0.3초". `edit_effect: "speed_0.5x"`/`"speed_0.3x"`.
 - **(h) before_after** — 첫 cut setup, 마지막 cut 결과 reveal. 예: "처음 vs 30분 후". **정확히 2 cuts**(cut1=before, cut2=after). 그 이상이면 다른 컨셉. 같은 카메라/공간의 시간차 clips. cut1.edit_effect=static, cut2=freeze_last_frame 또는 zoom_in_slow.
 - **(i) cross_cutting** — 동시간대 다른 공간 두 시점 교차. 예: "랴니는 거실, 레오는 옥상". Cut1→Cut2→Cut1→Cut2. narrator가 "한편…" bridge.

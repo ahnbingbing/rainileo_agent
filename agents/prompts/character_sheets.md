@@ -60,7 +60,7 @@ Pick the segment matching the story's time setting:
 | **S2 junior** | 2026-01 ~ 2026-02 | 4-5 months | ~50-55% | lanky kitten | Growing fast, legs getting longer, still kittenish face but body stretching out. Playful and clumsy. |
 | **S3 teen** | 2026-03 ~ 2026-04 | 6-7 months | ~60-65% | adolescent | Almost adult proportions but still lean. Face maturing, losing baby roundness. Confident and athletic. |
 | **S4 young adult** | 2026-05 ~ 2026-06 | 8-9 months | ~80-85% | young adult | Muscular, sleek coat, adult face shape, still youthful energy. Almost caught up to Ryani. |
-| **S5 grown (now)** | 2026-07 ~ present | 10+ months | ~95-100% (comparable) | full-grown cat | Grown to roughly Ryani's size — the two now read as COMPARABLE in a two-shot. Both are lean: Leo lithe and agile, Ryani slender and fine-boned (not stocky/broad); he is NOT dramatically smaller and NEVER a tiny kitten. |
+| **S5 adolescent (now)** | 2026-07 ~ present | ~1 year+ | ~95-100% (comparable) | 사춘기 / young-adult **SIZE** | Grown to roughly Ryani's SIZE — the two now read as COMPARABLE in a two-shot. Both are lean: Leo lithe and agile, Ryani slender and fine-boned (not stocky/broad); he is NOT dramatically smaller and NEVER a tiny kitten. **This row is VISUAL SIZE only — in AGE/LANGUAGE present-day Leo is a 사춘기(adolescent) cat, never "아기 고양이"/baby (that word is only for his genuine 2025 S1 clips).** |
 
 **Default for new content**: S5 (grown) — current appearance, Leo ≈ Ryani in size.
 **For Memory Lane / flashback**: Use S1-S4 depending on the date being referenced.

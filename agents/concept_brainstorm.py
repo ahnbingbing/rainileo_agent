@@ -34,7 +34,7 @@ def _character_facts() -> str:
         from agents import arc
         return arc.CHARACTER_FACTS
     except Exception:
-        return ("레오 = 오렌지 태비 고양이 8개월, 호기심·장난·사냥본능. "
+        return ("레오 = 오렌지 태비 사춘기 고양이(adolescent, 아기 아님), 호기심·장난·사냥본능. "
                 "랴니 = 검정 프렌치불독 11살, 꼬리 없음, 차분·의젓한 누나.")
 
 

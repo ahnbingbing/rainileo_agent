@@ -2842,7 +2842,7 @@ def _propose_realfootage_onetake(target: dt.date, context: dict,
     n_caps = max(3, min(8, int(_cap_win / 2.8)))
     system = (
         "You are the narrator-script writer for the 'Ryani & Leo' pet Shorts "
-        "(랴니=11살 암컷 프렌치불독·꼬리 없음, 레오=8개월 수컷 오렌지 고양이). You are given "
+        "(랴니=11살 암컷 프렌치불독·꼬리 없음, 레오=사춘기(어린) 수컷 오렌지 고양이). You are given "
         "ONE continuous real clip and must write a casual KOREAN vlog NARRATOR caption "
         "track that rides over it as a SINGLE one-take. CRITICAL: the captions must "
         "follow the TIMELINE of what ACTUALLY happens — the beginning beat, the change "
@@ -3010,7 +3010,7 @@ def _propose_realfootage_intraclip(target: dt.date, context: dict, long_clip: di
                           for i, s in enumerate(segs))
     system = (
         "You write the casual KOREAN vlog NARRATOR captions for a 'Ryani & Leo' Short "
-        "(랴니=11살 암컷 프렌치불독·꼬리 없음, 레오=8개월 수컷 오렌지 고양이) that is edited "
+        "(랴니=11살 암컷 프렌치불독·꼬리 없음, 레오=사춘기(어린) 수컷 오렌지 고양이) that is edited "
         "from SEVERAL moments of ONE clip. Given the ordered segments below, write ONE "
         "caption per segment that together tell a coherent little story with a soft "
         "ending (여운) — follow what each segment ACTUALLY shows, add the pets' inner "
@@ -6054,7 +6054,7 @@ def _render_realfootage_with_retry(concept: dict, target: dt.date,
         if intro_day and not intro_ok:
             feedback = ("[자기소개 회차 강제] 이번 회차는 반드시 캐릭터 '자기소개'다. "
                         "산책/먹방/일상 관찰 스토리로 빠지지 마라. 캡션은 1인칭 자기소개"
-                        "('안녕! 나는 레오예요, 8개월이에요' / '나는 랴니, 11살 누나')로 써라. "
+                        "('안녕! 나는 레오예요, 사춘기 고양이예요' / '나는 랴니, 11살 누나')로 써라. "
                         "실제 클립이 산책이어도 자기소개 톤으로 프레이밍하라.\n") + feedback
         if progress_cb:
             progress_cb(f":arrows_counterclockwise: 기리 미통과({verdict}) — 피드백 반영 재생성")
