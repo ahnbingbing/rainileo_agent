@@ -66,6 +66,13 @@ def review(m: dict, *, past_themes: list[str] | None = None) -> dict:
             _vlm_still_checks(m, report)
         except Exception as e:  # noqa: BLE001
             log.warning("mv_reviewer VLM layer failed (non-fatal): %s", e)
+        # i2v motion-drift layer — the still layer sees the approved first frame only; this samples the
+        # RENDERED clip (the conjured-cat / torn-fence class that ended the 2026-12-05 session). Its own
+        # kill-switch MV_PHYSICS_GATE_I2V lets it be disabled without turning off the still layer.
+        try:
+            _vlm_i2v_checks(m, report)
+        except Exception as e:  # noqa: BLE001
+            log.warning("mv_reviewer i2v VLM layer failed (non-fatal): %s", e)
 
     report["최종_결정"] = report["판정"]
     n = len(report["issues"])
@@ -119,7 +126,9 @@ def _vlm_still_checks(m: dict, report: dict) -> None:
             continue
         intended = (c.get("still_prompt") or c.get("action") or "").strip()
         canon = canonical_ref if G._canonical_applies(c) else None
-        verdict = G.inspect_still(str(vs[-1]), intended=intended, canonical_path=canon)
+        cast, extra = G.cast_and_checks_for(c)
+        verdict = G.inspect_still(str(vs[-1]), intended=intended, canonical_path=canon,
+                                  cast=cast, extra_checks=extra)
         for a in verdict.get("anomalies", []):
             sev = (a.get("severity") or "").lower()
             issue = f"{c['tag']}: {a.get('issue', '')}"
@@ -132,3 +141,34 @@ def _vlm_still_checks(m: dict, report: dict) -> None:
         P._cap(report, 5, "VLM 결함(심각) — " + " · ".join(highs[:6]))
     elif meds:
         P._cap(report, 6, "VLM 결함(마킹/드리프트) — " + " · ".join(meds[:6]))
+
+
+def _vlm_i2v_checks(m: dict, report: dict) -> None:
+    """Read-only visual inspection of each RENDERED i2v clip for MOTION drift — the eyes the still
+    layer lacks. Seedance drifts in motion (a conjured stray cat, a torn fence, a thickened blaze that
+    the clean still never had, PD 2026-12-05); the still gate only sees the first frame. Runs
+    agents.mv_physics_gate.gate_i2v (which samples frames and inspects each) and score-caps on the
+    same scale as the still layer: any HIGH motion-drift anomaly → cap 5; MEDIUM → cap 6. Its own
+    kill-switch is MV_PHYSICS_GATE_I2V (checked inside gate_i2v)."""
+    from agents import mv_physics_gate as G
+
+    slug = m.get("slug")
+    if not slug:
+        return
+    rep = G.gate_i2v(slug)
+    if not rep or rep.get("skipped") or rep.get("error"):
+        return
+    highs: list[str] = []
+    meds: list[str] = []
+    for tag, r in rep.items():
+        for a in r.get("anomalies", []):
+            sev = (a.get("severity") or "").lower()
+            issue = f"{tag}: {a.get('issue', '')}"
+            if sev == "high":
+                highs.append(issue)
+            elif sev == "medium":
+                meds.append(issue)
+    if highs:
+        P._cap(report, 5, "i2v 모션 드리프트(심각) — " + " · ".join(highs[:6]))
+    elif meds:
+        P._cap(report, 6, "i2v 모션 드리프트 — " + " · ".join(meds[:6]))

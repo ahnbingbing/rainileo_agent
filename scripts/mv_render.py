@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import re
 import subprocess
 import sys
@@ -35,27 +36,41 @@ log = logging.getLogger("scripts.mv_render")
 # (PD frame-QC: Ryani's markings thickened in the i2v even though the still was clean). Mirror the
 # still-prompt lesson: don't re-describe what the image shows; lock it to preserve.
 LOCK_RYANI = ("Keep the small black French bulldog exactly as she already appears in the image — flat "
-              "bat-eared face, TAILLESS with a short smooth rear; keep her white markings fine and "
-              "UNCHANGED, do not thicken, widen, or enlarge any of her white.")
-# Cat-tail continuity (i2v): Seedance can detach Leo's orange tail into a separate floating shape
-# behind the car as it animates. His tail stays physically attached to his own body — one whole cat,
-# no stray floating orange tail/shape.
-_LEO_TAIL_I2V = ("his long orange tail stays attached to his own body and sways gently, never a "
-                 "separate or floating orange shape")
+              "bat-eared face, tailless with a short smooth rounded rear; her white markings stay exactly "
+              "as fine and small as they are in the image.")
+# Cat-tail continuity (i2v): Seedance can detach Leo's orange tail into a separate floating shape as it
+# animates. Positive-phrase the fix (Seedance negation-averse): his tail stays attached as ONE connected
+# part of his body.
+_LEO_TAIL_I2V = ("his long orange tail stays attached to his own body as one connected part of it and "
+                 "sways gently")
 LOCK_LEO = ("Keep the orange tabby cat exactly as he already appears in the image — dark M-forehead, "
             f"chartreuse eyes; {_LEO_TAIL_I2V}.")
 LOCK_BOTH = ("Keep both animals exactly as they already appear in the image. The orange tabby cat: "
-             + _LEO_TAIL_I2V + ". The small black French bulldog: bat ears, TAILLESS, and keep her white "
-             "markings fine and UNCHANGED — do not thicken, widen, or enlarge her white. The dog never "
-             "grows a tail and both stay comparable in size.")
+             + _LEO_TAIL_I2V + ". The small black French bulldog: bat ears, tailless with a short smooth "
+             "rounded rear, her white markings staying exactly as fine and small as in the image. Both "
+             "animals stay comparable in size.")
 # Distance-aware lock for WS/aerial: at that scale the detailed marking lock backfires — Seedance
 # ENLARGES the named white blaze/chest and splits the "swaying tail" into a separate floating/under-car
 # shape (PD frame-QC: thick WS markings + detached tail at 47-49s). So mirror the still's WS _FRAMING
-# ("silhouette, markings not enlarged") instead of naming markings: keep them small and whole.
-LOCK_WS = ("Keep the pets tiny and whole — a small mostly-black TAILLESS French bulldog (she has NO tail) "
-           "and a small orange cat, read as little silhouettes. Do NOT enlarge or emphasize the dog's "
-           "white markings, keep each animal as one clean body, and the dog never grows a tail or any "
-           "separate/floating tail shape.")
+# ("silhouette, markings small") instead of naming markings: positively keep them small and whole.
+LOCK_WS = ("Keep the pets tiny and whole — a small mostly-black tailless French bulldog with a smooth "
+           "rounded rear and a small orange cat, read as little silhouettes. The dog's white markings "
+           "stay small and faint, and each animal stays one clean connected body.")
+# Taepoong (guest character) i2v locks — Seedance drifts his nose yellow / ears floppy / tail uncurled /
+# build chubby in motion unless locked. Positive-phrased, "as shown" (don't re-list = don't inflate).
+LOCK_TAEPOONG = ("Keep the yellow Jindo dog exactly as he already appears in the image — his BLACK nose, "
+                 "erect pricked ears, curled tail and firm muscular build all staying exactly as shown: "
+                 "his nose stays black, his ears stay up, his tail stays curled, his build stays lean and "
+                 "firmly muscular.")
+LOCK_RYA_TAE = ("Keep both dogs exactly as they already appear in the image. The small black French bulldog: "
+                "bat ears, tailless with a short smooth rounded rear, white markings staying exactly as fine "
+                "and small as in the image. The yellow Jindo: BLACK nose, erect pricked ears, curled tail, "
+                "lean firmly-muscular build — all staying exactly as shown (nose stays black, ears up, tail "
+                "curled, build lean). Ryani stays a bit smaller than the Jindo.")
+LOCK_WS_RT = ("Keep the dogs tiny and whole — a small mostly-black tailless French bulldog with a smooth "
+              "rounded rear and a yellow Jindo (black nose, pricked ears, curled tail), read as little "
+              "silhouettes. The frenchie's white markings stay small and faint; each dog stays one clean "
+              "connected body; the Jindo keeps his curled tail.")
 
 # Camera-move → Seedance phrasing. The conti-Director emits an OPEN vocabulary (lateral tracking,
 # static hold, crane-down orbit, low side tracking, whip pan …), so resolve by KEYWORD rather than
@@ -86,6 +101,18 @@ def _cam_phrase(cam: str | None) -> str:
     return "Camera moves slowly and gently."
 
 
+def _camera_fixed(cut: dict) -> bool:
+    """True iff this cut's camera should not move at all → use Seedance's native `camera_fixed` param.
+
+    camera_fixed pins the CAMERA (spatial anchor) while subjects still move — the Disen-Forcing split of
+    camera-anchor from subject-motion, done by a structured param instead of a prompt negation. It fits
+    ONLY genuinely static cuts; a lateral-track / tilt / pan cut must keep moving, so those are excluded
+    (they get a positive focal-length hold in the prompt instead, not this). Kill-switch MV_CAMERA_FIXED=0."""
+    if os.getenv("MV_CAMERA_FIXED", "1") == "0":
+        return False
+    return _cam_phrase(cut.get("camera_move")) == "Camera holds still."
+
+
 def _lock(subject: str, shot: str = "") -> str:
     """Shot-aware character lock — MUST mirror the still's build_prompt shot handling, or i2v
     re-introduces what the still correctly dropped:
@@ -98,10 +125,19 @@ def _lock(subject: str, shot: str = "") -> str:
     sh = (shot or "").strip().lower()
     if sh == "insert":
         return ""
+    s = (subject or "both").lower().replace("+", "_")
+    has_tae = "taepoong" in s
     if sh in ("ws", "aerial"):
-        return LOCK_WS
-    s = (subject or "both").lower()
-    return LOCK_RYANI if s == "ryani" else LOCK_LEO if s == "leo" else LOCK_BOTH
+        return LOCK_WS_RT if has_tae else LOCK_WS
+    if s == "ryani":
+        return LOCK_RYANI
+    if s == "leo":
+        return LOCK_LEO
+    if s == "taepoong":
+        return LOCK_TAEPOONG
+    if s in ("ryani_taepoong", "taepoong_ryani", "rya_tae"):
+        return LOCK_RYA_TAE
+    return LOCK_BOTH
 
 
 def _sanitize(motion: str) -> str:
@@ -123,17 +159,26 @@ def motion_prompt(cut: dict) -> str:
     cam = _cam_phrase(cut.get("camera_move"))
     # Anti zoom-sawtooth (PD: "또 만들면 줌인 줌아웃 또 생길 것 같은데"). Seedance's default drift is to
     # push in on EVERY cut; independently generated, those internal zooms concatenate into the zoom
-    # sawtooth at every cut boundary — the root PD flags, independent of still shot-size variety. So
-    # unless THIS cut intentionally zooms (push-in / pull-back emphasis), pin a constant focal length.
-    if "pushes in" not in cam and "pulls back" not in cam:
-        cam += " Hold a constant focal length — do not zoom in or out; only the stated camera move happens."
+    # sawtooth at every cut boundary — the root PD flags, independent of still shot-size variety.
+    #   • STATIC cuts pin the camera with the native `camera_fixed` API param (render_cut) — structural,
+    #     no prompt text needed, so skip the focal-length line here (and drop its negation).
+    #   • MOVING-but-not-zoom cuts (lateral/tilt/pan) can't use camera_fixed (it would kill the move),
+    #     so they keep a POSITIVE focal-length hold (Seedance is negation-averse → not "do not zoom").
+    if not _camera_fixed(cut) and "pushes in" not in cam and "pulls back" not in cam:
+        cam += " Keep a constant focal length so only the stated camera move happens."
     if not motion.endswith((".", "!")):
         motion += "."
     # Inserts are detail shots of an object only — say so positively (Seedance is negation-averse) so
     # it animates the object, not a conjured subject.
     insert_framing = "This is a detail shot of the object only. " if (cut.get("shot_size") or "").strip().lower() == "insert" else ""
     lock = _lock(cut.get("subject"), cut.get("shot_size"))
-    return f"{motion} {insert_framing}{cam} {lock}".strip().replace("  ", " ")
+    # Preserve the approved still (Seedance drifts in motion: it conjured a stray cat and tore the fence,
+    # PD 2026-12-05). FULLY positive — naming the thing to forbid ("no cat") summons it in a negation-averse
+    # model (T2I-NSI arXiv:2611.09304). Assert the wanted end-state instead: the set is already complete.
+    preserve = ("The image already shows the complete, correct set of animals; animate only their movement "
+                "while the count and the identities stay exactly the same. Every fence, wall and object "
+                "stays whole and solid throughout.")
+    return f"{motion} {insert_framing}{cam} {lock} {preserve}".strip().replace("  ", " ")
 
 
 def render_cut(cut: dict, out_dir: Path, *, seconds: int = 5, fast: bool = True) -> Path | None:
@@ -150,6 +195,8 @@ def render_cut(cut: dict, out_dir: Path, *, seconds: int = 5, fast: bool = True)
            "--prompt", prompt, "--seconds", str(seconds), "--ratio", "9:16", "--output", str(out)]
     if fast:
         cmd.append("--fast")
+    if _camera_fixed(cut):
+        cmd.append("--camera-fixed")   # native camera anchor-lock for genuinely static cuts (M1)
     print(f"==> {cut['tag']}: {Path(still_p).name} -> {out.name}")
     print(f"    {prompt[:120]}")
     r = subprocess.run(cmd, cwd=str(ROOT))

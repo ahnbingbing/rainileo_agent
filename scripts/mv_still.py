@@ -39,24 +39,37 @@ RYA = ("a photorealistic small black FEMALE French bulldog, NO TAIL — compact 
        "whippet-thin, not stocky-broad), flat brachycephalic face, smooth upright bat ears with no fur "
        "tufts. Her white markings match the real dog in the reference photo: a white blaze up the muzzle, "
        "a white chin, and a CLEAR GENEROUS white chest bib (a real, prominent chest marking — do NOT "
-       "shrink it to a thin sliver), white toe tips; the white stays on the chest and does not spread "
-       "onto the nape, shoulders, or back, which are solid black")
+       "shrink it to a thin sliver), and only SMALL white toe tips (NOT large white socks, NOT fully "
+       "white feet or paws — her legs and feet are mostly black with just a little white at the toes); "
+       "the white stays on the chest and does not spread onto the nape, shoulders, or back, which are solid black")
 # Ryani anatomy guard (§6): she is spayed female — gpt-image must not add male anatomy on splay/belly poses.
 RYA_ANAT = "Ryani's underbelly is smooth featureless black fur, no genitalia."
 # Cat-tail continuity guard: gpt-image renders Leo's tail as a SEPARATE floating object or drapes it on
 # the car. His tail is ONE continuous part of his body.
 LEO_TAIL = ("Leo is one whole cat: his orange tail grows from his own rump and stays attached — no "
             "separate, floating, or detached orange tail anywhere, never draped on props or scenery.")
+# Taepoong (PD 2026-12-04) — Ryani's friend, a GUEST character (a yellow Jindo). He is NOT Leo, NOT a cat.
+# A butcher-shop dog: agile and firm-muscular (다부진), not fat, not a lean show-Jindo. ★His nose is BLACK;
+# only the COAT is yellow (identity TEXT backs up the taepoong_canonical image anchor).
+TAE = ("a photorealistic athletic, agile, firm-muscular (다부진 / solid well-built) YELLOW/TAN Korean "
+       "Jindo-type dog — longer athletic legs, a deep chest, sturdy but NOT fat and NOT skinny (a real "
+       "working Jindo, NOT a round puffy Shiba Inu, NOT a chubby lap dog). A clearly BLACK nose and black "
+       "lips (NEVER a yellow or pink nose), erect PRICKED triangular ears that stay UP (never floppy), and "
+       "a thick tail CURLED over his back. ONLY his coat is yellow/tan — his nose, lips and eyes are dark")
+# Taepoong anatomy/framing guard (§6, same as Ryani/Leo): keep genitalia out of frame on standing poses.
+TAE_ANAT = ("Taepoong's lower belly, if it is in frame, is smooth fur with no visible genitalia; frame "
+            "standing/running poses from roughly the chest up or in profile so the groin is not exposed.")
 NO_HUMANS = "No humans anywhere in the frame — no hands, no arms, no people; only the pet(s)."
 # Physical-plausibility prior (VLIPP-style), SCENE-AGNOSTIC. T2I models violate physical commonsense
 # (PhyBench/OmniPhys) — warped scale, ghosted/doubled limbs, floating bodies. MUST stay car-free: this
 # is injected into EVERY MV, so any car-specific wording ("steering wheel", "inside the cabin") would
 # hallucinate a car into a car-less set (the mv_ryamor dance-floor cuts grew a Mini). The recurring
 # vehicle/set of a given MV belongs to that MV's art_direction + CANONICAL_LOCK, never here.
-PHYSICS = ("Physically correct: correct relative scale — the dog is only slightly bigger than the cat, "
-           "neither shrunken, ballooned, nor warped. Exactly one clean body per animal — no duplicated, "
-           "doubled, or ghosted limbs, heads, or tails. Both pets rest naturally on solid ground; obey "
-           "gravity, nothing floats or merges into the background or props.")
+PHYSICS = ("Physically correct: correct relative scale between the animals ACTUALLY described above — "
+           "neither shrunken, ballooned, nor warped. Exactly one clean body per animal — a single set of "
+           "limbs, head, and tail each, with no duplicated, doubled, or ghosted parts. The frame contains "
+           "only the animals named above. Both pets rest naturally on solid ground; obey gravity, nothing "
+           "floats or merges into the background or props.")
 PHOTO = ("Photorealistic cinematic DSLR photograph, real fur and real materials, natural photographic "
          "lighting, NOT cartoon, NOT CGI, NOT illustration. 9:16 vertical.")
 
@@ -66,14 +79,21 @@ LEOP = str(REF / "leo_real.png")
 # but the edit-ref IMAGE stayed the old big-bib photo — and the image anchor beats the text (§4.15 ②),
 # so every Ryani still inherited the big bib the VLM gate now flags. Point the image at real2 too.
 RYAP = str(REF / "ryani_real2.png")
+TAEP = str(REF / "taepoong_canonical.png")   # Taepoong guest-character canonical (PD-approved v03)
 
 
 def _refs_and_identity(subject: str) -> tuple[list[str], str]:
-    subject = (subject or "both").lower()
+    subject = (subject or "both").lower().replace("+", "_")
     if subject == "ryani":
         return [RYAP], f"Ryani is {RYA}. {RYA_ANAT}"
     if subject == "leo":
         return [LEOP], f"Leo is {LEO}. {LEO_TAIL}"
+    if subject == "taepoong":
+        return [TAEP], f"Taepoong is {TAE}. {TAE_ANAT}"
+    if subject in ("ryani_taepoong", "taepoong_ryani", "rya_tae"):
+        # Ryani (frenchie) is a bit SMALLER/shorter than Taepoong (the athletic Jindo).
+        return [RYAP, TAEP], (f"Ryani is {RYA}. {RYA_ANAT} Taepoong is {TAE}. {TAE_ANAT} Ryani the French "
+                              "bulldog is a bit SMALLER and shorter than Taepoong the taller athletic Jindo.")
     # Size: Ryani (French bulldog) is SLIGHTLY BIGGER than Leo (cat) — PD 2026-11-19 refinement.
     return [LEOP, RYAP], (f"Leo is {LEO}. {LEO_TAIL} Ryani is {RYA}. {RYA_ANAT} Ryani the French "
                           "bulldog is SLIGHTLY BIGGER / a bit larger than Leo the cat.")

@@ -2,7 +2,7 @@
 
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. **Check here before writing a new script** — the thing you need may already exist (e.g. `build_bumpers.py`). Excludes 173 one-off `_*.py` diagnostics.
 
-**111 reusable scripts.**
+**113 reusable scripts.**
 
 | script | purpose | usage |
 |--------|---------|-------|
@@ -64,7 +64,7 @@
 | `scripts/make_banner_card.py` | Build a 1080x1920 vertical banner card for the Episode 1 intro/outro, |  |
 | `scripts/make_mv.py` | reusable Ryani×Leo MUSIC-VIDEO pipeline (PD 2026-10-29). | python3 scripts/make_mv.py --config mv.json |
 | `scripts/mark_pool_exclude.py` | Mark assets [EXCLUDE] so the RF/AV candidate pool never selects them again. |  |
-| `scripts/measure_rf_batch_oneshot.py` | One-shot measurement of the RF launch-batch grind BEFORE/AFTER commit d26df6a. |  |
+| `scripts/measure_rf_batch_oneshot.py` | One-shot measurement of the 12-07 RF batch — first live run of the determinism refactor |  |
 | `scripts/motion_b_vlm.py` | Method B: VLM (Gemini vision) check on first/last frames. | python3 scripts/motion_b_vlm.py path/to/clip.mp4 |
 | `scripts/mv_align.py` | Stage 2 — karaoke line alignment for the MV pipeline. |  |
 | `scripts/mv_brillion_board.py` | PERSISTED board driver for 「브릴리언 몸값 레오」 MV. | python scripts/mv_brillion_board.py --list |
@@ -89,6 +89,7 @@
 | `scripts/preview_assets.py` | Open candidate assets in macOS Preview/QuickTime |  |
 | `scripts/process_board_escalations.py` | Autonomous executor for rayleo_board escalations (PD 2026-06-22; exec upgrade 2026-06-25). |  |
 | `scripts/process_card_stickers.py` | Read a Concept Card JSON file, extract its `sticker_additions` array, | python3 scripts/process_card_stickers.py data/concept_cards/2026-05-15.json |
+| `scripts/prompt_negation_lint.py` | Negation lint for generator prompts (rule → executable check). | python3 scripts/prompt_negation_lint.py --model seedance --text "..." |
 | `scripts/qa_review.py` | Automated QA review of rendered episodes. | python3 scripts/qa_review.py <video.mp4> --concept <concept.json> |
 | `scripts/recaption_finish.py` | Re-caption an already-rendered episode WITHOUT re-rendering ($0): burn a new |  |
 | `scripts/recaption_slot.py` | the CAPTION-PRESERVE re-render (roadmap A1/A2). |  |
@@ -110,6 +111,7 @@
 | `scripts/slack_sync.py` | unified Slack channel → DB sync. | python3 scripts/slack_sync.py                  # sync all channels since last |
 | `scripts/slot_ab_report.py` | settle the 6-slot vs 5-slot question with CHANNEL-level data. |  |
 | `scripts/sticker_scatter.py` | Scatter decorative PNG stickers across a 1080x1920 transparent canvas |  |
+| `scripts/stop_output_guard.py` | Stop hook — blocks a reply that breaks an observable CLAUDE.md / handoff rule, and logs adherence. |  |
 | `scripts/swap_bgm.py` | replace the main BGM of an already-assembled episode | python scripts/swap_bgm.py swap --in EP.mp4 --bgm assets/bgm/NEW.mp3 --out OUT.m |
 | `scripts/sync_bgm_claims.py` | pull live YouTube Content-ID claim signals into the | python scripts/sync_bgm_claims.py --videos QlgbeyqkpDI jfyqT-7SqAU |
 | `scripts/tag_assets_vlm.py` | Bulk VLM analysis of all assets. | python3 scripts/tag_assets_vlm.py                    # all untagged |

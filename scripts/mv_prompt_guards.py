@@ -21,10 +21,15 @@ MV 결함의 근본은 i2v 클립이 아니라 스틸 생성 프롬프트의 전
     **긍정형 변주(`*_POS`)**를 써라. 원칙(가이드 §nano-banana): ①짧게(주체+행동+배경+스타일, character_sheets
     전문 때려넣지 말고 꼭 필요한 마킹 한두 개) ②부정 대신 **원하는 상태를 긍정 묘사**("bare head"/"Leo alone"/
     "empty set") ③한 샷에 다 X — 배경→메인→요소 단계적.
-  • GPT-IMAGE(OpenAI) / Claude = 부정이 **1급 지원**("state exclusions explicitly"). 아래 원래 부정형
-    상수(ANTI_PIP/SOLO/NO_HUMANS)를 그대로 써도 강인하다. PD가 "애니틱" 싫어하면 gpt-image 실사 edit이 기본.
+  • GPT-IMAGE(OpenAI) / Claude = 부정을 **더 잘** 따른다("state exclusions explicitly") — 하지만 면역은
+    아니다. 모든 모델을 관통하는 불변식: **빼고 싶은 '소환 가능한 피사체'의 단어는 프롬프트에 아예 쓰지 마라.**
+    왜냐면(T2I-NSI arXiv:2611.09304) 모델은 부정을 *뒤집는* 게 아니라 부정된 개념을 *억제하는 데 실패*한다 —
+    "no cat"의 'cat'이 그대로 그려진다. 실제로 gpt-image조차 "no cat"에 레오를 집어넣었다(태풍이 MV). → 추상
+    속성(no text / not cartoon / no blur)엔 명시적 제외를 써도 되지만, **소환 가능한 피사체(고양이·둘째 개·
+    사람)는 제외어 금지, 원하는 전체 세트를 긍정 묘사하라**("the frame contains only the frenchie and the jindo").
+    PD가 "애니틱" 싫어하면 gpt-image 실사 edit이 기본.
 
-  한 줄: **nano/flux/seedance 경로 → `*_POS` 긍정형 / gpt-image·claude 경로 → 원래 부정형.**
+  한 줄: **nano/flux/seedance → `*_POS` 긍정형 항상 / gpt-image·claude → 추상속성만 제외어 OK, 피사체는 긍정형.**
   [[mv_generator_prompt_footguns]]
 """
 from pathlib import Path

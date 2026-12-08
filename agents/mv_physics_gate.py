@@ -55,6 +55,7 @@ def _b64(path: str) -> str:
 
 def inspect_still(img_path: str, *, intended: str, canonical_path: str | None = None,
                   classes: tuple[str, ...] = ("physics", "fidelity", "canonical"),
+                  cast: str | None = None, extra_checks: list | None = None,
                   model: str | None = None) -> dict:
     """VLM inspection of ONE still across physics / fidelity / canonical-drift classes.
 
@@ -74,17 +75,31 @@ def inspect_still(img_path: str, *, intended: str, canonical_path: str | None = 
         lines += P.VLM_PHYSICS_CHECKS
     if "fidelity" in classes:
         lines += P.VLM_FIDELITY_CHECKS
+    if extra_checks:                      # guest-character checks (e.g. Taepoong) — cast-specific
+        lines += list(extra_checks)
+    if cast:
+        # The default foreign-animal check hard-codes "frenchie + orange tabby cat" as expected, so for a
+        # non-Leo cast (e.g. a Taepoong cut) a stray cat wrongly reads as expected. Drop it and use a
+        # cast-based foreign-animal check instead (the c15 stray-cat false-negative, PD 2026-12-05).
+        lines = [l for l in lines if "orange tabby cat appears" not in l]
+        lines.append("an animal that is NOT part of the intended cast appears — ANY extra or foreign dog, "
+                     "cat, or creature beyond the named ones — OR more animals than the intended cast are present")
     checklist = "\n".join(f"  - {c}" for c in lines)
 
+    subj = cast or ("one small BLACK TAILLESS French bulldog (bat ears, a GENEROUS white chest bib, white "
+                    "chin/chest/paws, NO tail) and one ORANGE TABBY cat (slightly smaller than the dog)")
     prompt = (
-        "You are a strict inspector of an AI-generated film still. The intended subjects are exactly TWO "
-        "real pets: one small BLACK TAILLESS French bulldog (female, slender fine-boned face, a THIN white "
-        "blaze + small chin/chest/paw white) and one ORANGE TABBY cat (slightly smaller than the dog).\n\n"
+        "You are a strict inspector of an AI-generated film still. The intended subjects are exactly: "
+        + subj + ".\n\n"
         f"INTENDED scene for this shot (CONTEXT so you don't mistake deliberate creative choices for "
         f"errors — this is NOT a spec to match; do NOT flag any scene/background/style/composition "
         f"mismatch between the image and this text):\n{intended or '(none given)'}\n\n"
         "Flag ONLY clear, UNINTENDED defects drawn from the list below — report NOTHING that is not "
         "one of these (no scene/style/framing commentary):\n" + checklist + "\n")
+    if cast:
+        prompt += ("\n★ The intended animals for THIS shot are exactly: " + cast + ". These animals are "
+                   "CORRECT — judge the 'foreign animal' check ONLY against this cast (do NOT expect any "
+                   "default cat/dog not in it).\n")
     if use_canonical:
         prompt += (
             "\nThe SECOND image is the CANONICAL REFERENCE. The still (first image) must MATCH it for the two "
@@ -122,6 +137,110 @@ def inspect_still(img_path: str, *, intended: str, canonical_path: str | None = 
 def check_still(img_path: str, *, intended: str, model: str | None = None) -> dict:
     return inspect_still(img_path, intended=intended, canonical_path=None,
                          classes=("physics", "fidelity"), model=model)
+
+
+def cast_and_checks_for(cut: dict) -> "tuple[str | None, list | None]":
+    """Per-cut cast string + guest-character extra checks for the inspector, from one source.
+
+    inspect_still/inspect_i2v default to the Ryani+Leo cast and the default foreign-animal check.
+    When a guest character is in the cut (Taepoong, Ryani's Jindo friend), that default would both
+    (a) EXPECT a cat that should not be there — a stray cat then reads as 'correct' (the c15
+    false-negative, PD 2026-12-05) — and (b) miss Taepoong's own breed/nose/ears/tail drift. Deriving
+    cast+checks from cut['subject'] here keeps EVERY gate call site (stills AND i2v) cast-aware without
+    each one re-deriving it. Returns (None, None) for the default Ryani+Leo cast."""
+    s = (cut.get("subject") or "").lower().replace("+", "_")
+    if "taepoong" in s:
+        if "ryani" in s or "rya" in s:
+            cast = ("one small BLACK TAILLESS French bulldog (Ryani — bat ears, a generous white chest "
+                    "bib, no tail) and one athletic YELLOW Korean Jindo (Taepoong — BLACK nose, erect "
+                    "pricked ears, a curled tail)")
+        else:
+            cast = ("one athletic YELLOW Korean Jindo (Taepoong — BLACK nose, erect pricked ears, a "
+                    "curled tail)")
+        return cast, list(P.VLM_FIDELITY_TAEPOONG)
+    return None, None
+
+
+def inspect_i2v(video_path: str, *, intended: str, canonical_path: str | None = None,
+                classes: tuple[str, ...] = ("physics", "fidelity"),
+                cast: str | None = None, extra_checks: list | None = None,
+                model: str | None = None, n: int | None = None) -> dict:
+    """VLM inspection of an i2v OUTPUT clip — the motion-drift eyes the still gate lacks.
+
+    The still gate only sees the approved FIRST frame; Seedance DRIFTS in motion — it conjured a stray
+    cat and tore a fence that were both clean in the still (PD 2026-12-05), and thickened a blaze a
+    clean still did not have. This samples frames across the clip (openai_vision.frames_from_video,
+    the same duration-aware sampler the RF grounding uses) and runs inspect_still on each, so a defect
+    that appears only mid-clip is still caught. Default classes drop 'canonical' (identity-vs-reference
+    drift is a still concern; motion drift is physics+fidelity) to halve the per-frame image payload.
+    Frame count is bounded by MV_I2V_QC_FRAMES (default 4) to keep the paid cost a few cents per cut.
+
+    Returns {ok, anomalies:[{...,frame}], summary, frames}. ok == no HIGH anomaly in ANY frame.
+    Never raises (a paid check must not block the pipeline)."""
+    from pathlib import Path
+
+    from agents.openai_vision import frames_from_video
+    if n is None:
+        try:
+            n = int(os.getenv("MV_I2V_QC_FRAMES", "4"))
+        except ValueError:
+            n = 4
+    try:
+        frames = frames_from_video(Path(video_path), n=n, tmp_prefix="mvi2v")
+    except Exception as e:  # noqa: BLE001 — a frame-sample failure must not block
+        log.warning("i2v frame-sample failed for %s: %s", video_path, str(e)[:120])
+        return {"ok": True, "anomalies": [], "summary": f"sample skipped ({str(e)[:60]})", "frames": 0}
+    all_anom: list[dict] = []
+    for i, fp in enumerate(frames):
+        v = inspect_still(str(fp), intended=intended, canonical_path=canonical_path,
+                          classes=classes, cast=cast, extra_checks=extra_checks, model=model)
+        for a in v.get("anomalies", []):
+            if isinstance(a, dict):
+                all_anom.append({**a, "frame": i})
+    ok = not any((a.get("severity") or "").lower() == "high" for a in all_anom)
+    return {"ok": ok, "anomalies": all_anom,
+            "summary": f"{len(frames)} frames, {len(all_anom)} anomalies", "frames": len(frames)}
+
+
+def gate_i2v(slug: str, *, only: set | None = None, model: str | None = None,
+             n: int | None = None, progress=None) -> dict:
+    """Run the inspector over a slug's RENDERED i2v clips (motion-drift QC). READ-ONLY: it reports
+    per-cut HIGH/MEDIUM anomalies but does NOT auto-regen — an i2v re-render costs money, so a failure
+    is surfaced to PD (and caps the MV review) rather than silently re-spent. This is the Phase-0
+    keystone: the 2026-12-05 stray-cat / torn-fence defects were MOTION drift the still gate could not
+    see. Kill-switch MV_PHYSICS_GATE_I2V=0."""
+    if os.getenv("MV_PHYSICS_GATE_I2V", "1") == "0":
+        return {"skipped": True}
+    from agents.mv_producer import ROOT, load_manifest
+    from pathlib import Path
+    m = load_manifest(slug)
+    if not m:
+        return {"error": f"no manifest for {slug}"}
+    canonical_ref = m.get("canonical_ref")
+    if canonical_ref and not os.path.isabs(canonical_ref):
+        canonical_ref = str(ROOT / canonical_ref)
+    report: dict = {}
+    for c in m.get("cuts", []):
+        if only and c["tag"] not in only:
+            continue
+        rel = (c.get("render") or {}).get("mp4")
+        if not rel:
+            continue
+        mp4 = rel if os.path.isabs(rel) else str(ROOT / rel)
+        if not Path(mp4).exists():
+            continue
+        intended = (c.get("still_prompt") or c.get("action") or "").strip()
+        cast, extra = cast_and_checks_for(c)
+        verdict = inspect_i2v(mp4, intended=intended, cast=cast, extra_checks=extra,
+                              model=model, n=n)
+        report[c["tag"]] = {"ok": verdict["ok"], "anomalies": verdict["anomalies"],
+                            "summary": verdict["summary"]}
+        if progress:
+            state = "OK" if verdict["ok"] else "DRIFT"
+            issues = "; ".join(a.get("issue", "") for a in verdict["anomalies"][:4])
+            progress(f":mag: [i2v-qc] {c['tag']} {state} — {verdict['summary']}"
+                     + (f" — {issues}" if issues else ""))
+    return report
 
 
 def _canonical_applies(cut: dict) -> bool:
@@ -163,7 +282,9 @@ def gate_stills(slug: str, *, only: set | None = None, max_regen: int = 2,
             continue
         intended = (c.get("still_prompt") or c.get("action") or "").strip()
         canon = canonical_ref if _canonical_applies(c) else None
-        verdict = inspect_still(str(vs[-1]), intended=intended, canonical_path=canon, model=model)
+        cast, extra = cast_and_checks_for(c)
+        verdict = inspect_still(str(vs[-1]), intended=intended, canonical_path=canon,
+                               cast=cast, extra_checks=extra, model=model)
         attempts = 0
         while not verdict["ok"] and attempts < max_regen:
             attempts += 1
@@ -173,7 +294,8 @@ def gate_stills(slug: str, *, only: set | None = None, max_regen: int = 2,
             try:
                 p = gen_still(c, out_dir, style=style, canonical_ref=canonical_ref,
                               scene_setting=scene_by_id.get(c.get("scene_id")))
-                verdict = inspect_still(str(p), intended=intended, canonical_path=canon, model=model)
+                verdict = inspect_still(str(p), intended=intended, canonical_path=canon,
+                                       cast=cast, extra_checks=extra, model=model)
             except Exception as e:  # noqa: BLE001
                 log.warning("re-anchor regen failed %s: %s", c["tag"], str(e)[:120]); break
         report[c["tag"]] = {"ok": verdict["ok"], "regens": attempts,
@@ -186,17 +308,34 @@ def gate_stills(slug: str, *, only: set | None = None, max_regen: int = 2,
 
 if __name__ == "__main__":
     import argparse
-    ap = argparse.ArgumentParser(description="VLM still inspector (physics/fidelity/canonical) over MV stills")
+    ap = argparse.ArgumentParser(description="VLM inspector (physics/fidelity/canonical) over MV stills or i2v clips")
     ap.add_argument("--slug", required=True)
     ap.add_argument("--only", help="comma tags")
     ap.add_argument("--max-regen", type=int, default=2)
     ap.add_argument("--model", default=None)
+    ap.add_argument("--i2v", action="store_true",
+                    help="inspect RENDERED i2v clips for motion drift (read-only) instead of stills")
+    ap.add_argument("--frames", type=int, default=None, help="i2v: frames sampled per clip (default MV_I2V_QC_FRAMES)")
     a = ap.parse_args()
     only = set(a.only.split(",")) if a.only else None
-    rep = gate_stills(a.slug, only=only, max_regen=a.max_regen, model=a.model,
-                      progress=lambda s: print(s, flush=True))
-    bad = [t for t, r in rep.items() if not r.get("ok")]
-    print(f"\n[vlm-inspect] {len(rep)} checked, {len(bad)} still failing: {bad}")
-    for t, r in rep.items():
-        if r.get("anomalies"):
-            print(f"  {t}: re-anchors={r['regens']} ok={r['ok']} — {r['summary']}")
+    if a.i2v:
+        rep = gate_i2v(a.slug, only=only, model=a.model, n=a.frames,
+                       progress=lambda s: print(s, flush=True))
+        if rep.get("skipped") or rep.get("error"):
+            print(f"[i2v-qc] {rep}")
+        else:
+            bad = [t for t, r in rep.items() if not r.get("ok")]
+            print(f"\n[i2v-qc] {len(rep)} clips checked, {len(bad)} with motion drift: {bad}")
+            for t, r in rep.items():
+                if r.get("anomalies"):
+                    print(f"  {t}: ok={r['ok']} — {r['summary']}")
+                    for an in r["anomalies"][:6]:
+                        print(f"      [{an.get('severity')}] f{an.get('frame')}: {an.get('issue')}")
+    else:
+        rep = gate_stills(a.slug, only=only, max_regen=a.max_regen, model=a.model,
+                          progress=lambda s: print(s, flush=True))
+        bad = [t for t, r in rep.items() if not r.get("ok")]
+        print(f"\n[vlm-inspect] {len(rep)} checked, {len(bad)} still failing: {bad}")
+        for t, r in rep.items():
+            if r.get("anomalies"):
+                print(f"  {t}: re-anchors={r['regens']} ok={r['ok']} — {r['summary']}")

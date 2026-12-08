@@ -13,14 +13,14 @@
 | `agents/board_progress.py` | stream a detached render's milestones back into the PD's board | `post_board_progress()` |
 | `agents/cameraman.py` | Cameraman Agent (Phase 1). | `determine_render_style()`, `generate_manifests()`, `footage_reality_brief()`, `footage_existence_map()`, `run_real_footage_pipeline()`, `run_cartoon_sticker_pipeline()`, `run_ai_vtuber_pipeline()`, `render_card()` |
 | `agents/cameraman_brain.py` | Cameraman Brain (Phase 1b). | `search_assets()`, `curate_assets()`, `shot_list_to_manifests()`, `plan_shots()` |
-| `agents/canon.py` | Central character canon — the ONE source of truth for the drift-prone facts. | `pet_exists_on()`, `age_era_at()`, `correct_canon_names_text()`, `correct_canon_age_text()`, `human_span_phrase()`, `human_elapsed_phrase()`, `scrub_decimal_years()`, `timeframe_phrase()` |
+| `agents/canon.py` | Central character canon — the ONE source of truth for the drift-prone facts. | `pet_exists_on()`, `age_era_at()`, `present_stage_ko()`, `correct_canon_names_text()`, `correct_canon_age_text()`, `human_span_phrase()`, `human_elapsed_phrase()`, `scrub_decimal_years()` |
 | `agents/caption_salvage.py` | Caption-salvage (PD 2026-06-11). | `is_caption_fixable()`, `salvage()` |
 | `agents/channel_manager.py` | Channel Manager agent. | `stabilized_arm()`, `choose_packaging()`, `actual_captions_for_video()`, `actual_captions_for_card()`, `make_packaging()`, `recommend()`, `portfolio_signal()`, `recommend_text()` |
 | `agents/character_knowledge_builder.py` | Phase F. | `gather_samples()`, `render_samples_block()`, `call_opus()`, `strip_fences()`, `build_one()`, `chars_with_new_photos_since()`, `main()` |
 | `agents/circuit.py` | LLM provider circuit breaker (PD 2026-06-08, fixed 2026-06-12). | `is_down()`, `mark_down()`, `mark_up()`, `reset_all()` |
 | `agents/clip_actions.py` | per-clip ACTION layer (Gemini native video) wired into production. | `enabled()`, `ensure_column()`, `extract()`, `store()`, `actions_for()`, `knowledge_enabled()`, `ensure_knowledge_column()`, `extract_knowledge()` |
 | `agents/comment_agent.py` | Comment agent (PD 2026-11-12) — reply to the UN-REPLIED viewer comments on our own | `classify()`, `fetch_unreplied()`, `draft_reply()`, `run()`, `main()` |
-| `agents/concept_brainstorm.py` | Concept brainstorm + audience-gate (PD 2026-06-14). | `has_active_trends()`, `brainstorm()`, `rank_by_audience()`, `theme_clusters()`, `footage_theme_clusters()`, `episode_theme_clusters()`, `best()` |
+| `agents/concept_brainstorm.py` | Concept brainstorm + audience-gate (PD 2026-06-14). | `has_active_trends()`, `brainstorm()`, `rank_by_audience()`, `theme_clusters()`, `footage_theme_clusters()`, `water_signal_from_fields()`, `clip_water_signal()`, `clip_shows_water()` |
 | `agents/edit_grammar_writer.py` | B4 — grammar-copy Writer (Phase B). | `propose_grammar_copy()` |
 | `agents/era_mix.py` | Shared deterministic era-mix detection — generator ↔ checker lockstep. | `captions_narrate_era()`, `era_span_fire()` |
 | `agents/facecheck.py` | human-face detection for the no-face HARD RULE (PD 2026-06-08). | `video_has_face()`, `face_box()` |
@@ -37,7 +37,7 @@
 | `agents/models.py` | Central LLM / model canon (PD 2026-06-11). | — |
 | `agents/mv_director.py` | Stage 4 — MV Director (per-cut cue-sheet). | `direct_cuts()` |
 | `agents/mv_discovery.py` | Stage 0 — MV concept DISCOVERY. | `propose_mv_concepts()` |
-| `agents/mv_physics_gate.py` | VLM still inspector for the MV lane — the pixel-level eyes the deterministic Giri lacks. | `inspect_still()`, `check_still()`, `gate_stills()` |
+| `agents/mv_physics_gate.py` | VLM still inspector for the MV lane — the pixel-level eyes the deterministic Giri lacks. | `inspect_still()`, `check_still()`, `cast_and_checks_for()`, `inspect_i2v()`, `gate_i2v()`, `gate_stills()` |
 | `agents/mv_principles.py` | the ONE source of MV quality principles. | `check_rf_clip_diversity()`, `check_rf_setting_grounding()`, `check_caption_sync()`, `check_solo_cut_foreign_pet()`, `check_anthropomorphic_smile()`, `check_pacing()`, `check_scene_variety()`, `check_concept_freshness()` |
 | `agents/mv_producer.py` | MV pipeline orchestrator — the `producer` analogue for original music videos. | `mv_dir()`, `manifest_path()`, `new_manifest()`, `load_manifest()`, `save_manifest()`, `file_hash()`, `cut_needs_render()`, `mark_cut_dirty()` |
 | `agents/mv_ref_director.py` | Reference-directing analysis — the real thing behind stage_reference (was a stub). | `analyze_reference()`, `analyze_reference_frames()`, `label_shot_sizes()`, `build_edit_template()`, `load_edit_template()`, `edit_template_grammar_block()`, `fetch_reference()`, `build_homage_doc()` |

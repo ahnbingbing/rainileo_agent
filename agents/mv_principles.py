@@ -114,6 +114,18 @@ VLM_FIDELITY_CHECKS = [
     "an animal OTHER than the one black tailless frenchie and the one orange tabby cat appears (a foreign "
     "dog or animal), OR a cut meant to show a single pet shows more than that one pet",
 ]
+# Guest-character (Taepoong = Ryani's yellow Jindo friend) pixel-level checks. NOT part of the default
+# set — the inspector includes these only when Taepoong is in the cut's cast (via inspect_still extra_checks),
+# so they never wrongly fire on a Ryani+Leo MV. Mirror of his mv_still identity guards (nose/ears/tail/build).
+VLM_FIDELITY_TAEPOONG = [
+    "the yellow Jindo (Taepoong) has a YELLOW, TAN or PINK nose instead of a BLACK nose — his nose and lips must be black",
+    "the yellow Jindo's ears are FLOPPY or folded down instead of erect pricked triangular ears, OR his tail is "
+    "NOT curled up over his back",
+    "the yellow Jindo is rendered FAT / round-puffy (a chubby Shiba look) or skinny, instead of an athletic "
+    "firm-muscular (다부진) working Jindo",
+    "the yellow Jindo has drifted into a different breed (a Shiba Inu, Golden Retriever, Akita, or a generic "
+    "dog) rather than a lean muscular Korean Jindo",
+]
 
 
 # ── setting vocabulary (for the RF setting-grounding check) ───────────────────────────

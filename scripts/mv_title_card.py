@@ -598,6 +598,175 @@ def make_disco_card(title, out, *, kicker="", credit="", W=1080, H=1920, vpos=0.
     img.save(out); return out
 
 
+def make_fence_card(title, out, *, kicker="", credit="", W=1080, H=1920, vpos=0.19,
+                    title_px=150):
+    """★철조망 '코끝 인사' EMBLEM — THIS MV's signature motif (초록 철조망 너머 만나는 친구).
+    눈 카드(make_snow_card, mv03에서 이미 씀)와 **다른 디자인**이어야 한다(디자인 재탕 금지): 여기선
+    눈사람/눈모자가 아니라 **초록 체인링크 철망 메시 밴드 + 코끝이 만나는 하트 노트 + 따뜻한 크림 레터링**.
+    밝고 경쾌한 겨울 무드(곡=경쾌한 락 셔플에 앵커), 상단 배치(펫 얼굴 안 가림), 투명 오버레이로 실제
+    footage 위에 얹힌다(make_mv title_image=). PIL 풀프레임 RGBA."""
+    from PIL import ImageFilter
+    CREAM = (250, 244, 228, 255); GREEN = (96, 156, 104, 255); GREEN_D = (40, 78, 52, 255)
+    WARM = (255, 170, 120, 255); HEART = (233, 96, 104, 255)
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
+    f_t = _load(FONT["jua"], title_px)                      # 둥근 팝 = 경쾌
+    while d.textlength(title, font=f_t) > W * 0.86 and f_t.size > 70:
+        f_t = _load(FONT["jua"], f_t.size - 6)
+    f_k = _load(FONT["jua"], max(30, int(f_t.size * 0.30)))
+    f_c = _load(FONT["bold"], 40)
+    cx = W / 2; cy = int(H * vpos)
+    tb = d.textbbox((0, 0), title, font=f_t, stroke_width=8); tw, th = tb[2]-tb[0], tb[3]-tb[1]
+    tx = cx - tw/2 - tb[0]; ty = cy - th/2 - tb[1]
+
+    # kicker (warm, above)
+    if kicker:
+        kb = d.textbbox((0, 0), kicker, font=f_k); kw2 = kb[2]-kb[0]
+        d.text((cx-kw2/2-kb[0]+2, ty-kb[3]-56+2), kicker, font=f_k, fill=GREEN_D)
+        d.text((cx-kw2/2-kb[0], ty-kb[3]-56), kicker, font=f_k, fill=WARM)
+
+    # soft warm glow behind the title (not a hard box)
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).text((tx, ty), title, font=f_t, fill=(255, 246, 230, 150), stroke_width=22, stroke_fill=(255, 246, 230, 150))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(20)))
+    # title: cream letters, soft dark-green outline (ring stamp) + drop shadow — NOT ice/snow
+    d.text((tx+5, ty+7), title, font=f_t, fill=(28, 50, 36, 150))
+    for ang in range(0, 360, 24):
+        dx, dy = round(8*math.cos(math.radians(ang))), round(8*math.sin(math.radians(ang)))
+        d.text((tx+dx, ty+dy), title, font=f_t, fill=GREEN_D)
+    d.text((tx, ty), title, font=f_t, fill=CREAM)
+
+    # ★signature: green chain-link fence mesh band under the title (the 철조망 motif)
+    band_y = int(ty + th + 60); band_h = 76; mx = int(W*0.14)
+    fb = Image.new("RGBA", (W, H), (0, 0, 0, 0)); fd = ImageDraw.Draw(fb)
+    step = 38
+    for i in range(mx - band_h, W - mx + step, step):       # diagonal "\"
+        fd.line([(i, band_y), (i + band_h, band_y + band_h)], fill=GREEN, width=4)
+    for i in range(mx, W - mx + band_h + step, step):        # diagonal "/"
+        fd.line([(i, band_y), (i - band_h, band_y + band_h)], fill=GREEN, width=4)
+    # clip mesh to the horizontal band [mx, W-mx]
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).rectangle([mx, band_y, W-mx, band_y+band_h], fill=255)
+    img.alpha_composite(Image.composite(fb, Image.new("RGBA", (W, H), (0,0,0,0)), mask))
+    # knuckle dots at the top wire line for a real chain-link feel
+    for x in range(mx, W-mx+1, step):
+        d.ellipse([x-3, band_y-3, x+3, band_y+3], fill=(120, 180, 126, 255))
+
+    # ★코끝 인사: a small warm heart at the center of the fence (where the two noses meet)
+    hx, hy, s = cx, band_y + band_h/2, 15
+    for oy in (2, 0):   # soft shadow then fill
+        col = (28,50,36,120) if oy else HEART
+        d.polygon([(hx, hy+s*0.8+oy), (hx-s, hy-s*0.2+oy), (hx-s, hy-s*0.7+oy), (hx-s*0.5, hy-s+oy),
+                   (hx, hy-s*0.55+oy), (hx+s*0.5, hy-s+oy), (hx+s, hy-s*0.7+oy), (hx+s, hy-s*0.2+oy)], fill=col)
+
+    # credit (below the fence)
+    if credit:
+        cb = d.textbbox((0, 0), credit, font=f_c); cw = cb[2]-cb[0]
+        d.text((cx-cw/2-cb[0]+2, band_y+band_h+38+2), credit, font=f_c, fill=GREEN_D)
+        d.text((cx-cw/2-cb[0], band_y+band_h+38), credit, font=f_c, fill=CREAM)
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    img.save(out)
+    return out
+
+
+def _px_block(d, x, y, p, fill):
+    """draw one chunky 'pixel' = a p×p block at pixel-grid cell (x,y)."""
+    d.rectangle([x, y, x + p - 1, y + p - 1], fill=fill)
+
+
+def make_pixel_card(title, out, *, kicker="", credit="", W=1080, H=1920, vpos=0.14, k=9):
+    """★도트(픽셀 아트) EMBLEM — committed retro-game style (PD 2026-12-04: "2D로 갈거면 도트로",
+    미감이 노래=경쾌한 락밴드 셔플 + 스토리에 연결돼야). ★가독성 최우선(PD: "도트라고 글씨가 안 읽히면
+    안 되지"): 갈무리 픽셀폰트를 **11의 정수배(11*k)로만** 렌더해 AA 없이 크리스프, footage 위 가독 위해
+    어두운 글로우 + 공유-잉크 1px(=k) 외곽선 + 정렬 그림자. 레퍼 그라운딩(픽셀 로고/게임타이틀/철망/눈
+    스프라이트, data/tmp/mv/.../refs): ≤12색 팔레트·탑하이라이트·짜임있는 다이아 철망·공유 잉크.
+    상단 배치(펫 안 가림), 투명 오버레이(make_mv title_image=)로 실제 footage 위에 얹힌다."""
+    import hashlib
+    from PIL import ImageFilter
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
+    GAL = _FONTS / "Galmuri11.ttf"
+    def gal(kk): return _load(GAL, 11 * kk)                       # 11*k = crisp native multiple
+    # ref-grounded ≤12-colour palette (one shared ink)
+    INK = (26, 21, 38, 255); CREAM = (255, 243, 214, 255); HILITE = (255, 253, 244, 255)
+    GREEN = (79, 166, 107, 255); GREEN_H = (134, 212, 154, 255); GREEN_D = (47, 122, 76, 255)
+    HEART = (255, 92, 122, 255); WARM = (255, 196, 92, 255); SNOW = (244, 248, 255, 255)
+    cx = W / 2; cy = int(H * vpos)
+
+    tls = [t.strip() for t in (title.split(",", 1) if "," in title else [title])]
+    if len(tls) == 2:
+        tls[0] += ","
+    while k > 5 and max(d.textlength(l, font=gal(k)) for l in tls) > W * 0.86:
+        k -= 1
+    ft = gal(k); p = k                                           # one font-pixel = k screen px
+    asc, desc = ft.getmetrics(); lh = int((asc + desc) * 0.92)
+
+    def pixtext(s, f, yc, fill, p, glow=True):
+        w = d.textlength(s, font=f); x = round((W - w) / 2); a, de = f.getmetrics(); y = round(yc - (a + de) / 2)
+        if glow:                                                 # dark soft halo → legible over moving footage
+            gl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            ImageDraw.Draw(gl).text((x, y), s, font=f, fill=(INK[0], INK[1], INK[2], 150),
+                                    stroke_width=p, stroke_fill=(INK[0], INK[1], INK[2], 150))
+            img.alpha_composite(gl.filter(ImageFilter.GaussianBlur(p)))
+        d.text((x + p, y + p), s, font=f, fill=(INK[0], INK[1], INK[2], 205))   # aligned drop shadow
+        d.text((x, y), s, font=f, fill=fill, stroke_width=p, stroke_fill=INK)   # 1-px shared-ink outline
+        # top-edge highlight row (chrome-without-dither): a near-white copy nudged up one font-pixel, masked to top
+        hl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(hl).text((x, y - p), s, font=f, fill=HILITE)
+        mask = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(mask).rectangle([0, 0, W, int(y + (a + de) * 0.32)], fill=255)
+        img.alpha_composite(Image.composite(hl, Image.new("RGBA", (W, H), (0, 0, 0, 0)), mask))
+
+    if kicker:
+        pixtext(kicker, gal(max(3, k // 3)), cy - lh - p * 3, WARM, max(3, k // 3))
+    for i, l in enumerate(tls):
+        pixtext(l, ft, cy + i * lh, CREAM, p)
+    yb = cy + len(tls) * lh - lh // 2
+
+    # ── woven pixel chain-link fence band (diamond weave, top-left light) — the 철조망 signature ──
+    band_y = int(yb + lh * 0.5); rows = 2; mx = int(W * 0.12); dia = p * 4
+    bx0, bx1 = mx, W - mx
+    for r in range(rows):
+        yy = band_y + r * dia
+        xx = bx0
+        while xx < bx1:
+            # one diamond: light upper-left wire, dark lower-right wire (2-px links)
+            d.line([(xx, yy + dia // 2), (xx + dia // 2, yy)], fill=GREEN_H, width=p)       # ◤
+            d.line([(xx + dia // 2, yy), (xx + dia, yy + dia // 2)], fill=GREEN, width=p)    # ◥
+            d.line([(xx, yy + dia // 2), (xx + dia // 2, yy + dia)], fill=GREEN, width=p)    # ◣
+            d.line([(xx + dia // 2, yy + dia), (xx + dia, yy + dia // 2)], fill=GREEN_D, width=p)  # ◢
+            xx += dia
+    # posts at both ends
+    for px_ in (bx0, bx1):
+        _px_block(d, px_ - p, band_y - p, p * 2, GREEN_D)
+        d.rectangle([px_ - p // 2, band_y - p, px_ + p // 2, band_y + rows * dia + p], fill=GREEN_D)
+
+    # ── pixel heart where the two noses meet (코끝 인사) ──
+    HEARTMAP = ["01101100", "11111110", "11111110", "11111110", "01111100", "00111000", "00010000"]
+    hx = cx - len(HEARTMAP[0]) * p / 2; hy = band_y + rows * dia / 2 - len(HEARTMAP) * p / 2
+    for ry, row in enumerate(HEARTMAP):
+        for rx, c in enumerate(row):
+            if c == "1":
+                _px_block(d, int(hx + rx * p), int(hy + ry * p), p, HEART)
+
+    # ── pixel snow (chunky blocks; kept out of the title zone) ──
+    seed = int(hashlib.md5(title.encode()).hexdigest(), 16)
+    title_bottom = band_y + rows * dia + p * 8
+    for i in range(60):
+        s = (seed >> (i % 40)) & 0xFFFF
+        fx = ((s * 131 + i * 977) % (W // p)) * p
+        fy = (((s >> 3) * 977 + i * 131) % (H // p)) * p
+        if fy < title_bottom and abs(fx - cx) < W * 0.44:
+            continue
+        sz = p if s % 3 else p * 2
+        _px_block(d, fx, fy, sz, (SNOW[0], SNOW[1], SNOW[2], 220 if s % 2 else 130))
+
+    if credit:
+        pixtext(credit, gal(max(3, k // 3)), band_y + rows * dia + lh // 2 + p * 2, CREAM, max(3, k // 3))
+
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    img.save(out)
+    return out
+
+
 def auto_card(title, out, *, style="", kicker="", credit="", **kw):
     """★에이전트 진입점: 곡 style 문자열에서 무드를 자동 선택해 카드를 만든다.
     kicker 미지정 시 채널 기본 키커. MV 빌더는 항상 이걸 호출해 타이틀을 자동 생성한다.

@@ -3,7 +3,7 @@
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. Grep this before adding a NEW flag —
 > the behaviour you want may already have a switch. Default `—` = no default / computed.
 
-**509 distinct flags.**
+**520 distinct flags.**
 
 | flag | default(s) | what it does | used in |
 |------|-----------|--------------|---------|
@@ -118,8 +118,9 @@
 | `FAL_V2V_THEME` | `""` | — | scripts/_fal_v2v.py |
 | `FFMPEG` | `"ffmpeg"` | — | scripts/build_burst_clips.py |
 | `FONT_STYLE` | `"modern"` | PD 2026-06-02: switched default to "modern" (Pretendard) so the entire episode uses a consistent typeface — and Pretendard has heart ♥ glyphs. Earlier default w | scripts/burn_captions.py |
-| `FOOTAGE_CLUSTER_MIN_HITS` | `"2"` | — | agents/concept_brainstorm.py |
+| `FOOTAGE_CLUSTER_MIN_HITS` | `"2"` | — | agents/concept_brainstorm.py, agents/producer.py |
 | `FOOTAGE_OVERLAP_MAX` | `"0.6"` | — | agents/footage_diversity.py |
+| `FOOTAGE_WATER_TRUST_INLAND` | `"0"` | trust the high-precision pixel signal (sc via theme_clusters above) + activity=swimming; drop inland_water, keep ocean (reliable, and effectively absent). This  | agents/concept_brainstorm.py |
 | `FORCE_EDITING_CONCEPT` | `""` | PD 2026-06-02: force a specific real_footage editing concept for A/B testing. Valid: rapid_montage / long_take / twist_ending / themed_compilation / photo_i2v / | agents/writer_director.py |
 | `GATE_AUDIT_MIN_SEC` | `"14"` | — | scripts/_batch_gate_audit.py |
 | `GCP_PROJECT` | `""` / `—` | — | scripts/animate_hero_veo3_vertex.py, scripts/gen_music.py |
@@ -145,6 +146,7 @@
 | `GIRI_SAVE_JUDGMENT` | `"1"` | Giri saves its OWN judgment while it judges (PD 2026-11-13: "기리가 판단하면서 저장해야해") — a distilled record (verdict, score, which standards fired, defect count), NOT a | agents/reviewer.py |
 | `GIRI_SUBJECT_LOCATION_GATE` | `"1"` | — | agents/reviewer.py |
 | `GIRI_TITLE_SCRIPT_GATE` | `"1"` | — | agents/reviewer.py |
+| `GIRI_WATER_CLAIM_GATE` | `"1"` | — | agents/reviewer.py |
 | `GOOGLE_API_KEY` | `""` / `—` | Compose each locked-space cut's still from the CLEAN scene_ref (the literal room) + character refs placed per the cut — instead of letting Seedance freelance th | agents/cameraman.py, agents/cameraman_brain.py, agents/caption_salvage.py +24 |
 | `GRAMMAR_ACTION_MAX_FRAMES` | `"16"` | — | agents/openai_vision.py |
 | `GRAMMAR_ACTION_READ` | `"1"` | PD 2026-10-06: a DENSE action read (who does what, time-ordered) so the copy Writer attributes actions to the RIGHT pet instead of guessing (레오↔랴니 bug). Grammar | agents/grammar_slot.py |
@@ -183,13 +185,16 @@
 | `MILESTONE_POOL_DAYS` | `"1"` | (produced the day before), so a milestone episode is essentially never 2 days late; ±1 keeps the day-of + a one-day late-render tolerance while excluding the po | agents/producer.py |
 | `MILESTONE_POOL_N` | `"16"` | The milestone's PET of interest = first token of the tag when it's a pet name (leo_adoption → leo, ryani_birthday → ryani); channel/holiday tags → both pets. Fi | agents/producer.py |
 | `MV_AV_HEAD_SKIP` | `"0.25"` | head reads as a 0.2-0.3s "pause before it moves" at every scene change. So AV/Seedance (`fill`) cuts start reading HERE, past the head, so the cut opens already | scripts/make_mv.py |
+| `MV_CAMERA_FIXED` | `"1"` | — | scripts/mv_render.py |
 | `MV_CANONICAL_REF` | `"1"` | per-MV canonical asset reference (recurring car + pets at correct size) — image anchor against cross-shot drift. Kill-switch MV_CANONICAL_REF=0. Resolve relativ | scripts/mv_still.py |
 | `MV_DROP_CANONICAL_FLOOR` | `"1"` | Canonical-anchor decision: honor the Director's explicit drop, OR floor it deterministically for a tight-face intimacy CU (so a forgotten flag still drops the a | agents/mv_director.py |
 | `MV_EDIT_TEMPLATE` | `"1"` | Edit-grammar template load runs FIRST and independently of homage — it's a separate enhancer (the reliable frame-analysis distilled into a shot-size mix / chang | agents/mv_producer.py |
 | `MV_GATES` | `""` | — | agents/mv_producer.py |
 | `MV_HLG_NPL` | `"600"` | (YHIGH 255→~214) MV의 약간 가라앉은 무드에 맞게 착지한다. 무드는 brightness를 깎아서가 아니라 npl(하이라이트) + 가벼운 gamma/contrast로 만든다. saturation은 mobius가 과포화시키니 1.0 아래로만 당겨 'natural'로(PD "실 | scripts/make_mv.py |
+| `MV_I2V_QC_FRAMES` | `"4"` | — | agents/mv_physics_gate.py |
 | `MV_PAST_CATALOG` | `"1"` | — | agents/mv_producer.py |
 | `MV_PHYSICS_GATE` | `"1"` | — | agents/mv_physics_gate.py |
+| `MV_PHYSICS_GATE_I2V` | `"1"` | — | agents/mv_physics_gate.py |
 | `MV_PHYSICS_MODEL` | `—` | — | agents/mv_physics_gate.py |
 | `MV_REFERENCE` | `"1"` | — | agents/mv_producer.py |
 | `MV_REF_PALETTE` | `—` | — | agents/mv_producer.py |
@@ -315,6 +320,7 @@
 | `RF_FOOTAGE_MAX_TRIES` | `"3"` | PD 2026-09-04: give RF up to 3 DIFFERENT concepts to reach the floor with distinct footage (each re-propose is cheap — no render). If all 3 still can't, this sl | agents/producer.py |
 | `RF_FORCE_ONETAKE` | `"auto"` | editing JUDGMENT guide — NOT a random/деterministic coin flip ("자꾸 원테이크"). one-take is chosen only when a single clip's continuous moment is itself the story; m | agents/producer.py |
 | `RF_FORCE_VLM_REWRITE` | `—` | `author == realfootage_singlepass`, but a RE-RENDER rebuilds manifests from the card and loses that tag → the episode fell to the legacy path and PD's caption f | agents/cameraman.py |
+| `RF_FOREIGN_ANIMAL_DROP` | `"1"` | rewrite), which shipped the foreign animal in our episode — e.g. a 2020 cafe orange CORGI mis-ingested as '레오' (Leo the cat didn't exist until 2025-11) rode cut | agents/cameraman.py |
 | `RF_FRESH_BOTHPET_FLOOR` | `"12"` | PD 2026-11-20 (VERIFIED, re-enabled): floor ON adds fresh 2026 both-pet to the pool linearly (floor 0→12→24 : both_in_pool 28→39→51, all fresh, zero archive bab | agents/producer.py |
 | `RF_FRESH_NEVERUSED_FLOOR` | `"30"` | 0<8' and fell back to pre-Leo 2016 archive while 100+ fresh clips (incl. recent Leo) sat unused in the pool. Re-add the top recent never-used clips the sample d | agents/producer.py |
 | `RF_FRESH_RELAX_DAYS` | `"75"` | 09-13 empty-slot root, surfaced once the asset_id writeback [db71e3d] correctly populated the exact-id cooldown). Fix: keep the all-time exclusion for OLD foota | agents/producer.py |
@@ -375,6 +381,7 @@
 | `RF_SCENE_MOTIF_WINDOW` | `"3"` | — | agents/launch.py |
 | `RF_SEGMENT_COOLDOWN_DAYS` | `os.getenv("RF_SEGMENT_RESCUE_MIN_AGE_DAY` | expansion over-shrank the pool below the writer's floor — the "(+같은 나들이) N개 하드 제외" → batch-dedup "<6 relaxing" → reject/re-propose grind that burned the Opus pr | agents/cameraman.py, agents/producer.py, agents/reviewer.py |
 | `RF_SEGMENT_GATE_NORMAL` | `"1"` | If a cut reuses a clip on a window that overlaps a recently-used segment of the SAME clip → "동일 구간 반복"; re-write ONCE with the specifics ("[구간중복]" sentinel boun | agents/producer.py |
+| `RF_SEGMENT_GATE_VERIFY_ONLY` | `"1"` | net. Re-running the Opus Writer here was a redundant inner re-propose — a code-checkable constraint forcing an LLM re-run, the grind root. A residual overlap is | agents/producer.py |
 | `RF_SEGMENT_HISTORY_DAYS` | `"60"` | one-take path already picks a non-overlapping trim (_free_trim_start); singlepass had ONLY whole-clip cooldown, so once that expired a reused clip could come ba | agents/producer.py |
 | `RF_SEGMENT_MAX_SEC` | `"6"` | — | agents/producer.py |
 | `RF_SEGMENT_RESCUE` | `"1"` | RF_SEGMENT_COOLDOWN_DAYS (default 3) — "3일 동안 그 동영상 내 사용된 트림만". No min-age whole-block any more (a reused clip is never whole-blocked, only its used trim). Gate | agents/cameraman.py, agents/producer.py, agents/reviewer.py |
@@ -400,19 +407,22 @@
 | `RF_SPLIT_WIPE_SEC` | `"0.5"` | — | agents/cameraman.py |
 | `RF_STALE_FALLBACK` | `"1"` | UNUSED clips, ALREADY in `filtered` (not cooled, repeat_ratio 0 → reviewer passes). So prefer fresh, then degrade to old-unused; re-admit recently-used clips ON | agents/producer.py |
 | `RF_STRUCTURE_GATE` | `"1"` | Structure gate: a clip reused across non-adjacent cuts, or a body over the length budget, is "fixed" downstream only destructively (collapse scrambles the arc,  | agents/producer.py |
+| `RF_STRUCTURE_GATE_VERIFY_ONLY` | `"1"` | regardless. So the Opus re-propose for pure-structure is optional churn → verify-only. But an ERA-mix whose auto-label FAILED (_era_violation) or a both-pet vio | agents/producer.py |
 | `RF_STRUCTURE_MAX_TRIES` | `"1"` | — | agents/producer.py |
 | `RF_SUBJECT_TAIL_TRIM` | `"1"` | — | agents/cameraman.py |
 | `RF_TAIL_MIN_SEC` | `"3.0"` | — | agents/cameraman.py |
 | `RF_TEMPORAL_GATE` | `"1"` | PD 2026-06-16: deterministic TEMPORAL-coherence gate. The NON-NEGOTIABLE STEP 1.4 rule (mixed-period clips MUST be time-anchored; never frame an archival montag | agents/producer.py |
 | `RF_THEME_COOLDOWN` | `"1"` | above compares surface tokens; a water/간식/etc. theme that recurs under a different word slips it. Canonicalize to the theme cluster and re-propose once if it ai | agents/producer.py |
-| `RF_THEME_COOLDOWN_DAYS` | `"3"` | only if it aired in the LAST N DAYS (PD 2026-12-02: "물을 아예 막으면 안 돼 — 3일 동안만"). NOT the coarse exclude_concepts set (that spans weeks → near-ban). After the wind | agents/producer.py |
+| `RF_THEME_COOLDOWN_DAYS` | `"3"` | water-only day keeps its clips and ships via the downstream exhaustion-waive instead of starving. both-pet is a priority-not-requirement, so deferring a cooled  | agents/producer.py |
 | `RF_THEME_COOLDOWN_EXHAUST_WAIVE` | `"1"` | relaxed the clip pool to its floor (<6 fresh), it stamped the concept _pool_exhausted and let a same-theme concept through rather than empty the slot. The check | agents/producer.py, agents/reviewer_macro.py |
+| `RF_THEME_POOL_CAP` | `"1"` | water-only day keeps its clips and ships via the downstream exhaustion-waive instead of starving. both-pet is a priority-not-requirement, so deferring a cooled  | agents/producer.py |
 | `RF_TOD_MATCH` | `"1"` | PD 2026-07-16: match footage time-of-day to the slot's time-of-day (a 밤 clip must not lead a 12:30 lunch slot). Soft ordering, not a hard drop — a mismatched cl | agents/producer.py |
 | `RF_TRANSITION_GRAMMAR` | `"0"` | PD 2026-11-12 RF visual grammar: deterministic per-cut dissolve lengths (era-jump long / photo gentle / same-outing tight) instead of a uniform 0.4s. OFF by def | agents/cameraman.py, agents/caption_salvage.py |
 | `RF_TRIM_LEVEL_COOLDOWN` | `"1"` | the Writer is handed its used windows (recently_used_segments) and picks a fresh one. "used" = UPLOADED windows only (reconcile to YouTube reality, not failed a | agents/producer.py |
 | `RF_TRIM_PROXY` | `"1"` | this OVERWRITES the proxy-downscaled trim output, so a 720 here would reintroduce the lossy 720→1080 upscale at burn and contradict the _trim_real_footage_clips | agents/cameraman.py |
 | `RF_UPLOAD_MIN_GUARD` | `"1"` | salvage RE-ASSEMBLES without it and manual builds skip it — so guard at the UPLOAD choke point instead, where render + salvage + manual all funnel. Refuse to SC | agents/producer.py |
 | `RF_USED_CLIP_ALLTIME` | `"1"` | 7/5 episode because it fell off the 4-episode window. Exclude EVERY uploaded RF episode's clips (all-time); the pool is large (~1.7k videos) so fresh material r | agents/producer.py |
+| `RF_VALID_PET_NAMES` | `"1"` | primary enforcement; canon.correct_preleo_pet_names_text stays as the $0 verify-only backstop. Root of the "고양이 고양이" doubling: Writer named 레오 on a pre-Leo clip | agents/producer.py |
 | `RF_VISUAL_COOLDOWN` | `"0"` | the all-time FILE cooldown (_recently_used_rf_assets, RF_USED_CLIP_ALLTIME) never re-airs the same clip, and the TRIM/segment cooldown (_recently_used_rf_segmen | agents/producer.py |
 | `RF_VISUAL_COOLDOWN_NEARDUP` | `str(_ND` | — | agents/producer.py |
 | `RF_VISUAL_COOLDOWN_NEVERUSED_EXEMPT` | `"1"` | pre-Leo 2016 archive fallback while 100+ fresh never-used clips (incl. recent Leo) sat look-alike-blocked. So the visual gate applies only to clips we've actual | agents/producer.py |
@@ -496,6 +506,7 @@
 | `VIS_PHASH_GCS_FETCH_MAX` | `"40"` | — | agents/visual_hash.py |
 | `VIS_PHASH_NEARDUP` | `"108"` | Default near-duplicate threshold (best-frame Hamming, out of 256). Calibrated: same-scene p90≈106, different-scene p10≈112. ~108 sits in the gap. | agents/visual_hash.py |
 | `VLM_FALLBACK_MODELS` | `"gemini-flash-latest"` | with an empty slot (7/9 AV 08:00+18:00). The primary model itself is fine; this only guards the intermittent case. Mirror the tag_assets fallback: retry transie | agents/reviewer.py, scripts/tag_assets_vlm.py |
+| `VLM_FRAME_MAX_PX` | `"1024"` | passes were ~43% of the 9-min render). A long edge of ~1024px keeps pets/breed/water/action fully legible for judgment while cutting decode + upload. Applied ON | agents/cameraman.py |
 | `VLM_GROUNDING_CACHE` | `"1"` | path, so grounding is a PURE function of (path, pd_notes, captured_iso, model-config): memoize it for the life of the process (one batch run) so a re-grounded c | agents/openai_vision.py |
 | `VLM_GROUNDING_ENSEMBLE` | `"1"` | — | agents/openai_vision.py |
 | `VLM_GROUNDING_FRACS` | `"0.05,0.30,0.50,0.70,0.95"` | 5 fractions across the clip. The endpoints are pulled in slightly (0.05/0.95) to dodge black lead-in / trailing frames. A cafe terrace's open sky, or a pet that | agents/openai_vision.py |
