@@ -243,6 +243,27 @@ looks. These are CAPS (a ceiling), not soft notes:
   ("둘만의 평온한 리듬", "껌딱지 모드") and never negate the very thing that drove the scene ("먹거리만이
   답은 아니죠" when the snack IS the plot). A closer that defuses the reaction or contradicts the
   driving event kills the gag → flag "사건 무마/전제 부정 — 반응을 재워버림", cap ≤6 (verdict ≤ 수정 필요).
+- **메모리레인 미완결 — 심은 약속 미회수 / 현재로 안 돌아옴 (real_footage, structural)**: a time-jump /
+  then-now memory-lane episode is a PROMISE OF ARRIVAL — the generator is told it must CULMINATE at the
+  present (last cut lands on "지금도/오늘도") and bookend cut1. It breaks in two shapes, both reading as
+  "갑자기 끝남 — 완결성 부족" even when every single cut is pretty: (a) **심은 약속 미회수** — a caption
+  PLANTS a new development/turn — "그런데 N년 전 새 식구가 생겼습니다", "그러다 ○가 생겼죠", "근데 그 뒤로…"
+  — that sets the viewer waiting for the new thing (the new pet, the changed dynamic, the present), and NO
+  later cut returns to pay it off; the thread is dropped and the episode just stops. (b) **현재로 수렴 안 하고
+  후퇴** — the eras ESCALATE toward now (5년 전 → 3년 전 → 1년 전…) but the closer JUMPS back to the deepest
+  past (7년 전) and ends there, so the arc regresses instead of landing — no "지금" cut closes the loop. Judge
+  from the burned captions' time anchors + whether the planted turn is ever delivered: if a promised turn is
+  never paid off, OR an arc that built toward the present ends in the past with no present-day landing, flag
+  "메모리레인 미완결 — 약속 미회수/현재 미착지" in `개선점`, verdict ≤ 수정 필요, cap ≤6. (Worked example that
+  WRONGLY shipped at 7H8PVXzIuEg: cut1 escalated "5년 전 → 3년 전 → 그런데 1년 전 집에 새 식구가 생겼습니다"
+  (planting Leo's arrival), but cut2 regressed to "7년 전에도 이러고 있었거든요" and closed Ryani-solo on a
+  back-turned grass clip — the promised new-roommate payoff never came and the arc ended in the oldest past,
+  so it felt cut off.) False-positive guard — this is CONDITIONAL on a promise of progression, so do NOT flag:
+  a UNIFORMLY-past memory piece that never promises arrival (all cuts framed as "그 시절의 랴니", no
+  present-tense turn planted) is a complete coherent episode — pure-past 회차 is explicitly allowed when the
+  recent well is dry; and an all-present episode never triggers this. Flag ONLY when the episode itself set up
+  an arrival/turn (escalating eras toward now, or a planted "새/그런데/그러다" development) and then failed to
+  deliver it.
 - **배경 흔들림 (ai_vtuber)**: distinct from drift. When the camera moves (panning / push-in /
   handheld sway) under big subject motion, Seedance makes the BACKGROUND wobble, warp or
   shake WITHIN a cut — which reads worse than a dead-still frame. The channel standard is a
