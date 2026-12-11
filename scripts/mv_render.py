@@ -71,6 +71,13 @@ LOCK_WS_RT = ("Keep the dogs tiny and whole — a small mostly-black tailless Fr
               "rounded rear and a yellow Jindo (black nose, pricked ears, curled tail), read as little "
               "silhouettes. The frenchie's white markings stay small and faint; each dog stays one clean "
               "connected body; the Jindo keeps his curled tail.")
+# SOLO WS locks — a WS cut with ONE named subject must NOT name the other animal (the pair/default WS lock
+# names the frenchie or the cat, summoning a second animal into a solo frame — the c01 taepoong-solo bug).
+LOCK_WS_TAE = ("Keep the Jindo tiny and whole — a single small yellow Jindo (black nose, pricked ears, "
+               "curled tail), the ONLY animal, read as a little silhouette, one clean connected body.")
+LOCK_WS_RYA = ("Keep the dog tiny and whole — a single small mostly-black tailless French bulldog with a "
+               "smooth rounded rear, the ONLY animal, read as a little silhouette, one clean connected body; "
+               "her white markings stay small and faint.")
 
 # Camera-move → Seedance phrasing. The conti-Director emits an OPEN vocabulary (lateral tracking,
 # static hold, crane-down orbit, low side tracking, whip pan …), so resolve by KEYWORD rather than
@@ -130,6 +137,10 @@ def _lock(subject: str, shot: str = "") -> str:
     s = (subject or "both").lower().replace("+", "_")
     has_tae = "taepoong" in s
     if sh in ("ws", "aerial"):
+        if s == "taepoong":
+            return LOCK_WS_TAE
+        if s == "ryani":
+            return LOCK_WS_RYA
         return LOCK_WS_RT if has_tae else LOCK_WS
     if s == "ryani":
         return LOCK_RYANI

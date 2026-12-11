@@ -150,7 +150,7 @@ _REAR_CAMERA = ("CAMERA IS BEHIND THE SUBJECTS looking forward from the rear: we
 
 def build_prompt(cut: dict, style: str | None = None, canonical: bool = False,
                  scene_setting: str | None = None, rear: bool = False,
-                 motion_anchor: bool = False) -> str:
+                 motion_anchor: bool = False, photo_style: str | None = None) -> str:
     """Assemble the gpt-image EDIT prompt following the OFFICIAL guide (notes/model_prompting_guides.md
     §gpt-image): edit-framing + hierarchical labeled order SCENE → SHOT → DETAIL/ACTION → KEEP →
     EXCLUDE → medium, short segments, and NO self-contradiction.
@@ -174,7 +174,7 @@ def build_prompt(cut: dict, style: str | None = None, canonical: bool = False,
     if is_insert:
         parts = [head, scene, (f"SHOT — {framing}" if framing else ""),
                  (f"DETAIL: {detail}." if detail else ""),
-                 (f"STYLE: {world}" if world else ""), exclude, PHOTO]
+                 (f"STYLE: {world}" if world else ""), exclude, (photo_style or PHOTO)]
         return " ".join(p for p in parts if p)
 
     _, identity = _refs_and_identity(cut.get("subject", "both"))
@@ -190,7 +190,7 @@ def build_prompt(cut: dict, style: str | None = None, canonical: bool = False,
              (f"ACTION: {detail}." if detail else ""), cont,
              f"KEEP SUBJECTS (preserve from the reference photos): {identity}",
              (f"KEEP WORLD: {world}" if world else ""),
-             (CANONICAL_LOCK if canonical else ""), PHYSICS, exclude, PHOTO]
+             (CANONICAL_LOCK if canonical else ""), PHYSICS, exclude, (photo_style or PHOTO)]
     return " ".join(p for p in parts if p)
 
 
@@ -228,7 +228,8 @@ def extract_end_frame(mp4_path: str, out_path: Path, *, frac: float = 0.97) -> P
 
 def gen_still(cut: dict, out_dir: Path, *, size: str = "1024x1536", style: str | None = None,
               canonical_ref: str | None = None, scene_setting: str | None = None,
-              motion_anchor: str | None = None) -> Path:
+              motion_anchor: str | None = None, extra_refs: "list[str] | None" = None,
+              photo_style: str | None = None) -> Path:
     """Generate one still for a cut via gpt-image-2 ref-lock. Version-managed (no overwrite).
     `canonical_ref` = a per-MV canonical asset reference image (the recurring car + pets at correct
     relative size). Added to the ref-lock so the CAR/wheel/pet-size are anchored by IMAGE, not just
@@ -239,6 +240,10 @@ def gen_still(cut: dict, out_dir: Path, *, size: str = "1024x1536", style: str |
     from openai import OpenAI
     client = OpenAI()
     refs, _ = _refs_and_identity(cut.get("subject", "both"))
+    # Extra reference images (e.g. a real garment/prop the cut must match — a scarf, a collar). Appended
+    # after the character refs so identity leads; the prompt names what to take from them.
+    if extra_refs:
+        refs = list(refs) + [r for r in extra_refs if r and Path(r).exists()]
     rear = is_rear_view(cut)
     # Drop the canonical IMAGE when it would fight the intended framing. The canonical is a MEDIUM
     # two-shot, so as an image anchor it (a) overrides a rear viewpoint with its front/side pose and
@@ -256,7 +261,7 @@ def gen_still(cut: dict, out_dir: Path, *, size: str = "1024x1536", style: str |
     if use_anchor:
         refs = list(refs) + [motion_anchor]
     prompt = build_prompt(cut, style=style, canonical=use_canon, scene_setting=scene_setting,
-                          rear=rear, motion_anchor=use_anchor)
+                          rear=rear, motion_anchor=use_anchor, photo_style=photo_style)
     out_dir.mkdir(parents=True, exist_ok=True)
     tag = cut["tag"]
     ver = _next_version(out_dir, tag)
