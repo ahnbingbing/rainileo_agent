@@ -2807,6 +2807,23 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   1.5s만큼 건너뛰고 컨텐츠 샘플 → outro_only 에피의 **훅 구간을 놓침** → 규칙 반영). 규칙을 한 곳만 바꾸면 폴백·검수가 옛 계약을
   계속 집행한다. cf [[D_lanemix]](라이브 변경은 런타임 플래그로 가역)·pipeline-change-impact.
 
+- **D_dupfootage. 같은 footage가 두 asset_id로 쪼개져 exact-id 쿨다운을 무력화 — "두 숏츠가 똑같아 보임"의 근본(12/11)** —
+  PD가 라이브 두 편(rFM6u7li4_I·tyI5q8hQROI)이 같은 영상처럼 보인다고 지적. 근본은 썸네일 로직도 범퍼도 아니라 **데이터**였다: 같은
+  ~8.27s 클립이 iCloud 원본(1080p) + Slack 재공유본(720p)으로 **asset_id 2개**로 등록돼, exact-id 쿨다운이 "다른 id"라 둘 다 통과시켜
+  각각 다른 에피소드의 closer로 나갔다 → 끝 프레임 동일 → 우리가 콘텐츠 구간에서 고른 썸네일마저 같은 장면. 풀 스캔으로 systemic
+  확인(비디오 중복 수백, 대부분 Slack 재공유). Fix(`agents/asset_dedup.py`): `assets.dup_of`=캐노니컬로 redundant 복사본을 표기하고
+  선택 풀 6곳이 `dup_of IS NULL`로 숨긴다(행은 보존=card_assets provenance, 가역). 미래 중복은 `visual_hash.backfill` 증분 훅이 매일
+  자가붕괴, `ingest_register._VM_OWNED`+=dup_of로 Mac 빈값이 VM dedup을 clobber 안 함.
+  ★★교훈 ①(가장 값짐): **`vis_phash`는 단일 해시가 아니라 멀티프레임 시그니처다 — 같은 footage라도 해상도/재인코딩으로 프레임이
+  미세하게 달라져 전체 문자열이 다르다.** 그래서 `GROUP BY vis_phash`(exact-string)는 바로 그 보고된 쌍(best-frame Hamming **0**인데
+  문자열은 다름)을 놓쳤다(첫 apply 312개는 맞혔으나 정작 그 쌍은 빠짐). 정답은 **best-frame Hamming 클러스터링**(`visual_hash.hamming`).
+  임계 32는 라이브 측정 plateau(same-footage는 ~0~32에서 포화, same-scene 다른 클립은 ≥106=`NEAR_DUP` → [32,106)에 매칭 0 = 명확한
+  갭)에서 잡았다 — 임계는 추측 말고 분포를 재서 골라라. 검증 386개 Hamming mean 3.5·duration diff mean 0.0s·transitive-chain 0 = 오병합
+  없음. ★교훈 ②: **영구 병합은 EXACT same-footage만**(Hamming≤32); near-dup(유사하나 다른 순간, ~106)은 기존 *일시* 쿨다운에 맡기고
+  영구 제거 금지 — 다른 순간을 지우면 빈 슬롯([[never_say_fresh_material_shortage]]의 과잉제외 죄). ★교훈 ③: 캐노니컬 선택은 **완결
+  메타데이터(dims+dur) 우선** — NULL-dim 행이 캐노니컬이 되면 `duration_sec>=8` 같은 필터 풀에서 그 클립이 통째로 누락된다. cf
+  §Colour·[[C16]](버스트 sibling 클립)·pipeline-change-impact(_VM_OWNED).
+
 ---
 
 ## 5. 현재 아키텍처 (2026-07-03, 도착점)
