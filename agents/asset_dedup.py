@@ -61,13 +61,17 @@ def ensure_column(con: sqlite3.Connection) -> None:
 
 
 def _canonical_rank(r: sqlite3.Row) -> tuple:
-    """Higher tuple = better canonical. Prefer analyzed, high-quality, high-res, long,
-    then the earliest capture (the original, not a later re-share)."""
+    """Higher tuple = better canonical. Prefer analyzed, then a COMPLETE row (dims +
+    duration present — a metadata-poor canonical would drop the clip from dim/duration-
+    filtered pools like grammar_slot's `duration_sec >= 8`), then high-quality, high-res,
+    long, then the earliest capture (the original, not a later re-share)."""
     w = r["width"] or 0
     h = r["height"] or 0
+    complete = 1 if (w and h and r["duration_sec"]) else 0
     cap = r["captured_iso"] or "9999"           # missing date sorts last (worst)
     return (
         1 if r["vlm_analyzed_at"] else 0,
+        complete,                                # fully usable across every pool filter
         float(r["quality_score"] or 0.0),
         int(w) * int(h),
         float(r["duration_sec"] or 0.0),
