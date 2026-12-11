@@ -477,6 +477,11 @@ def search_mixed_assets(subjects: list[str], date_window: tuple[str, str] | None
         space_clause = " AND location_type = ? "
         space_params = [space_hint]
 
+    try:
+        from agents.asset_dedup import ensure_column as _dup_ensure
+        _dup_ensure(con)
+    except Exception:
+        pass
     base_select = (
         "SELECT asset_id, file_path, kind, scene_description, activity, "
         "subjects_csv, captured_iso, duration_sec, location_type, "
@@ -485,6 +490,7 @@ def search_mixed_assets(subjects: list[str], date_window: tuple[str, str] | None
         "AND quality_score >= 0.6 "
         "AND file_path NOT LIKE '%.heic' "
         "AND (decoration_level IS NULL OR decoration_level = 'none') "
+        "AND dup_of IS NULL "
     )
     video_rows = con.execute(
         base_select + f"AND kind='video' AND ({sub_clauses}) "

@@ -3,7 +3,7 @@
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. Grep this before adding a NEW flag —
 > the behaviour you want may already have a switch. Default `—` = no default / computed.
 
-**520 distinct flags.**
+**522 distinct flags.**
 
 | flag | default(s) | what it does | used in |
 |------|-----------|--------------|---------|
@@ -14,6 +14,7 @@
 | `ASSEMBLE_LUMA_NORMALIZE` | `"1"` | preference). The earlier version was disabled for creating visible JUMPS, but the real bug was the SCALE: eq=brightness is a [0,1] offset, yet delta used /100,  | scripts/assemble_episode.py |
 | `ASSEMBLE_LUMA_OUTLIER` | `"12"` | preference). The earlier version was disabled for creating visible JUMPS, but the real bug was the SCALE: eq=brightness is a [0,1] offset, yet delta used /100,  | scripts/assemble_episode.py |
 | `ASSEMBLE_LUMA_STRENGTH` | `"0.7"` | — | scripts/assemble_episode.py |
+| `ASSET_DEDUP_DUR_TOL` | `"2.5"` | Members of one exact-vis_phash group whose durations diverge by more than this (and are not within 20% of each other) are treated as a suspicious phash collisio | agents/asset_dedup.py |
 | `AV_BLOCK_REPROPOSE` | `"5"` | and lives INSIDE produce_and_render. RF keeps 1 propose (it has its own Giri retry loop). Pass batch_used_assets so each slot avoids the others' clips. PD 2026- | agents/launch.py |
 | `AV_CHAIN_CUTS` | `"1"` | is a declared continuous take with a single consistent subject; otherwise each cut drives Seedance from ITS OWN still (background stays consistent anyway via th | agents/cameraman.py |
 | `AV_CHAIN_SHOT_DELTA` | `"2"` | — | agents/writer_director.py |
@@ -99,7 +100,7 @@
 | `CONTE_MAX_TOKENS` | `"4000"` | — | agents/writer_director.py |
 | `CURRENT_CARD_ID` | `—` | — | agents/cameraman.py, agents/llm_cascade.py, scripts/gen_still_multiref.py |
 | `CURRENT_STAGE` | `—` | — | agents/llm_cascade.py |
-| `DB_PATH` | `str(ROOT / "data" / "agent.db"` | — | agents/api_ledger.py, agents/cameraman.py, agents/cameraman_brain.py +25 |
+| `DB_PATH` | `str(ROOT / "data" / "agent.db"` | — | agents/api_ledger.py, agents/asset_dedup.py, agents/cameraman.py +26 |
 | `DIRECTOR_MAX_TOKENS` | `"16000"` | PD 2026-06-16: 9000 truncated the per-cut cinematography (rich regen/ motion prompts ×6 cuts) → Director raised "output truncated" → the whole writer_director p | agents/writer_director.py |
 | `DIRECTOR_MODEL` | `_models.ANTHROPIC_TEXT` | Companion PALETTE of diverse editing techniques to choose from (anti-default-to-one). | agents/writer_director.py |
 | `DIRECTOR_REF_MAXCHARS` | `"5000"` | ~41KB) + 20K output tokens → OpenAI/Gemini TIME OUT on the request (only the slow Anthropic fallback finished, so every concept pass crawled). CAP each injected | agents/writer_director.py |
@@ -185,6 +186,7 @@
 | `MILESTONE_POOL_DAYS` | `"1"` | (produced the day before), so a milestone episode is essentially never 2 days late; ±1 keeps the day-of + a one-day late-render tolerance while excluding the po | agents/producer.py |
 | `MILESTONE_POOL_N` | `"16"` | The milestone's PET of interest = first token of the tag when it's a pet name (leo_adoption → leo, ryani_birthday → ryani); channel/holiday tags → both pets. Fi | agents/producer.py |
 | `MV_AV_HEAD_SKIP` | `"0.25"` | head reads as a 0.2-0.3s "pause before it moves" at every scene change. So AV/Seedance (`fill`) cuts start reading HERE, past the head, so the cut opens already | scripts/make_mv.py |
+| `MV_BOUNDARY_ANCHOR` | `"0"` | P2 boundary motion anchor — MUST be appended LAST (build_prompt's continuity clause references the LAST reference). Pose/position continuity only; identity stay | scripts/mv_still.py |
 | `MV_CAMERA_FIXED` | `"1"` | — | scripts/mv_render.py |
 | `MV_CANONICAL_REF` | `"1"` | per-MV canonical asset reference (recurring car + pets at correct size) — image anchor against cross-shot drift. Kill-switch MV_CANONICAL_REF=0. Resolve relativ | scripts/mv_still.py |
 | `MV_DROP_CANONICAL_FLOOR` | `"1"` | Canonical-anchor decision: honor the Director's explicit drop, OR floor it deterministically for a tight-face intimacy CU (so a forgotten flag still drops the a | agents/mv_director.py |

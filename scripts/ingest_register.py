@@ -25,7 +25,7 @@ BLOB = "db_sync/assets.jsonl"
 
 # Columns the VM computes and the Mac export does NOT own — never let an empty/absent export
 # value overwrite a real VM-side value (see import_ for why). Add new VM-only columns here.
-_VM_OWNED = {"duration_sec", "action_moments", "vis_phash", "has_human"}
+_VM_OWNED = {"duration_sec", "action_moments", "vis_phash", "has_human", "dup_of"}
 
 
 def _blob():

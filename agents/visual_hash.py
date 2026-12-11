@@ -237,6 +237,16 @@ def backfill(limit: int | None = None, kinds: tuple[str, ...] = ("photo", "video
             continue
         con.execute("UPDATE assets SET vis_phash=? WHERE asset_id=?", (h, r["asset_id"]))
         done += 1
+        # PD 2026-12-11: as soon as a clip gets its vphash, collapse it to a canonical if it
+        # EXACTLY matches existing footage (same clip re-ingested via iCloud + Slack / re-shared
+        # to several messages). Keeps dual-path dups from accumulating — the root fix, applied
+        # incrementally so new twins self-dedup on the nightly backfill instead of shipping as
+        # two episodes' closers. Best-effort; a dedup failure must never break the backfill.
+        try:
+            from agents.asset_dedup import dedup_asset as _dedup_asset
+            _dedup_asset(con, r["asset_id"])
+        except Exception as _de:
+            log.warning("incremental dedup skipped for %s: %s", r["asset_id"], _de)
         if i % progress_every == 0:
             con.commit()
             log.info("  ... %d/%d (ok=%d skip=%d fail=%d)", i, total, done, skipped, failed)

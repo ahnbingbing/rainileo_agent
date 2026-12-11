@@ -225,6 +225,15 @@ def _clean_pd_notes(s: "str | None") -> str:
 
 
 def _gather_context(con: sqlite3.Connection, target: dt.date) -> dict:
+    # PD 2026-12-11: ensure the dup-footage column exists before any pool query filters on
+    # it. The same clip can enter as >1 asset_id (iCloud original + Slack re-share); those
+    # redundant copies carry dup_of=<canonical> and MUST be invisible to every selection
+    # pool below, else the twin ships as two episodes' closers (identical thumbnails).
+    try:
+        from agents.asset_dedup import ensure_column as _dup_ensure_column
+        _dup_ensure_column(con)
+    except Exception as _e:
+        log.warning("dup_of ensure_column skipped: %s", _e)
     # Recent tone history
     tones = [dict(r) for r in con.execute(
         "SELECT date, tone_primary, intensity FROM tone_history "
@@ -350,6 +359,7 @@ def _gather_context(con: sqlite3.Connection, target: dt.date) -> dict:
         WHERE vlm_analyzed_at IS NOT NULL AND kind='photo'
               AND quality_score >= 0.7 AND file_path NOT LIKE '%.heic'
               AND (decoration_level IS NULL OR decoration_level = 'none')
+              AND dup_of IS NULL
         ORDER BY has_human ASC, quality_score DESC, captured_iso DESC
         """,
     ).fetchall()
@@ -412,6 +422,7 @@ def _gather_context(con: sqlite3.Connection, target: dt.date) -> dict:
                composition, focus_subject, vis_phash
         FROM assets
         WHERE vlm_analyzed_at IS NOT NULL AND kind='video' AND quality_score >= 0.7
+              AND dup_of IS NULL
         ORDER BY
           CASE WHEN subjects_csv LIKE '%ryani%' AND subjects_csv LIKE '%leo%' THEN 0 ELSE 1 END,
           CASE WHEN lower(coalesce(composition,'')) IN ('overhead','wide','far') THEN 1 ELSE 0 END,
@@ -652,6 +663,7 @@ def _gather_context(con: sqlite3.Connection, target: dt.date) -> dict:
         FROM assets
         WHERE vlm_analyzed_at IS NOT NULL AND kind='video' AND quality_score >= 0.7
           AND captured_iso IS NOT NULL
+          AND dup_of IS NULL
         ORDER BY quality_score DESC, captured_iso DESC
         """,
     ).fetchall():
@@ -732,6 +744,7 @@ def _gather_context(con: sqlite3.Connection, target: dt.date) -> dict:
                         FROM assets
                         WHERE vlm_analyzed_at IS NOT NULL AND kind='video' AND quality_score >= 0.6
                           AND captured_iso IS NOT NULL
+                          AND dup_of IS NULL
                           AND substr(captured_iso,6,5) IN ({_qm})
                           AND substr(captured_iso,1,4) < ?{_subj_sql}
                         ORDER BY captured_iso ASC LIMIT ?""",   # oldest (arrival/baby) first
@@ -770,6 +783,7 @@ def _gather_context(con: sqlite3.Connection, target: dt.date) -> dict:
         WHERE vlm_analyzed_at IS NOT NULL AND kind='photo' AND quality_score >= 0.7
           AND captured_iso IS NOT NULL AND file_path NOT LIKE '%.heic'
           AND (decoration_level IS NULL OR decoration_level = 'none')
+          AND dup_of IS NULL
         ORDER BY quality_score DESC, captured_iso DESC
         """,
     ).fetchall():

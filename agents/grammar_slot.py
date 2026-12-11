@@ -106,11 +106,17 @@ def _fresh_pool(exclude: set | None = None, limit: int = 12) -> list[dict]:
                     used.add(c["asset_id"])
         except Exception:
             pass
+    try:
+        from agents.asset_dedup import ensure_column as _dup_ensure
+        _dup_ensure(db)
+    except Exception:
+        pass
     rows = db.execute(
         "SELECT asset_id, scene_description, activity, subjects_csv, duration_sec, "
         "location_type, quality_score FROM assets WHERE kind='video' "
         "AND duration_sec >= 8 AND captured_iso >= '2026-03-01' "
         "AND (quality_score IS NULL OR quality_score >= 0.6) "
+        "AND dup_of IS NULL "
         "ORDER BY captured_iso DESC LIMIT 120").fetchall()
     db.close()
     pool = []

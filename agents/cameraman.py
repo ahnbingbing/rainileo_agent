@@ -1357,11 +1357,17 @@ def generate_manifests(card: dict, assets: list[dict], style: str,
         subjects = (concept or {}).get("subjects", ["ryani", "leo"])
         sub_clauses = " OR ".join(["subjects_csv LIKE ?"] * len(subjects))
         sub_params = [f"%{s}%" for s in subjects]
+        try:
+            from agents.asset_dedup import ensure_column as _dup_ensure
+            _dup_ensure(con)
+        except Exception:
+            pass
         rows = con.execute(
             f"SELECT asset_id, file_path, kind, subjects_csv, captured_iso, "
             f"duration_sec, width, height, NULL as role, NULL as trim_start, NULL as trim_end "
             f"FROM assets WHERE kind=? AND ({sub_clauses}) "
             f"AND file_path NOT LIKE '%.heic' "
+            f"AND dup_of IS NULL "
             f"ORDER BY quality_score DESC, captured_iso DESC LIMIT ?",
             [kind_filter] + sub_params + [max(len(concept_cuts), 4)],
         ).fetchall()
@@ -5556,10 +5562,16 @@ def _find_replacement_real_clip(subject: str, exclude: set | None = None) -> dic
     exclude = exclude or set()
     try:
         con = _db()
+        try:
+            from agents.asset_dedup import ensure_column as _dup_ensure
+            _dup_ensure(con)
+        except Exception:
+            pass
         rows = con.execute(
             "SELECT asset_id, file_path, duration_sec, has_human, source_uuid, "
             "subjects_csv FROM assets WHERE kind='video' AND vlm_analyzed_at IS NOT NULL "
             "AND quality_score >= 0.7 AND subjects_csv LIKE '%ryani%' "
+            "AND dup_of IS NULL "
             "ORDER BY quality_score DESC, captured_iso DESC LIMIT 30"
         ).fetchall()
     except Exception as e:

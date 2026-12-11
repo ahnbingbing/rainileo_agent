@@ -2,12 +2,13 @@
 
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. Find which module does X before writing new code. Purpose = module docstring's first line; entries = public top-level defs.
 
-**64 modules.**
+**65 modules.**
 
 | module | purpose | key entry points |
 |--------|---------|------------------|
 | `agents/api_ledger.py` | per-call AI-API cost ledger (PD 2026-06-25). | `log_call()`, `classify_video_cmd()` |
 | `agents/arc.py` | Episode ARC: a unified, LLM-driven story spine across BOTH | `enabled()`, `ensure_tables()`, `set_concept_directive()`, `get_concept_directive()`, `list_concept_directives()`, `series_so_far()`, `record_episode()`, `get_or_refresh_plan()` |
+| `agents/asset_dedup.py` | Collapse duplicate-FOOTAGE assets to one canonical row (PD 2026-12-11). | `ensure_column()`, `plan()`, `apply()`, `dedup_asset()`, `main()` |
 | `agents/asset_embed.py` | embedding-similarity search over the real asset library. | `embed_texts()`, `build_index()`, `find_similar()` |
 | `agents/bandit.py` | av-vs-rf launch A/B: collection + factorial Thompson. | `ensure_table()`, `collect()`, `analyze()`, `report()`, `daily_digest()`, `choose_lane()`, `choose_timeslot()`, `choose_packaging()` |
 | `agents/board_progress.py` | stream a detached render's milestones back into the PD's board | `post_board_progress()` |
