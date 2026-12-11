@@ -3,7 +3,7 @@
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. Grep this before adding a NEW flag —
 > the behaviour you want may already have a switch. Default `—` = no default / computed.
 
-**522 distinct flags.**
+**524 distinct flags.**
 
 | flag | default(s) | what it does | used in |
 |------|-----------|--------------|---------|
@@ -14,7 +14,9 @@
 | `ASSEMBLE_LUMA_NORMALIZE` | `"1"` | preference). The earlier version was disabled for creating visible JUMPS, but the real bug was the SCALE: eq=brightness is a [0,1] offset, yet delta used /100,  | scripts/assemble_episode.py |
 | `ASSEMBLE_LUMA_OUTLIER` | `"12"` | preference). The earlier version was disabled for creating visible JUMPS, but the real bug was the SCALE: eq=brightness is a [0,1] offset, yet delta used /100,  | scripts/assemble_episode.py |
 | `ASSEMBLE_LUMA_STRENGTH` | `"0.7"` | — | scripts/assemble_episode.py |
-| `ASSET_DEDUP_DUR_TOL` | `"2.5"` | Members of one exact-vis_phash group whose durations diverge by more than this (and are not within 20% of each other) are treated as a suspicious phash collisio | agents/asset_dedup.py |
+| `ASSET_DEDUP_DUR_TOL` | `"2.5"` | Members of one group whose durations diverge by more than this (and are not within 20% of each other) are treated as a suspicious phash collision, NOT merged. | agents/asset_dedup.py |
+| `ASSET_DEDUP_ENABLED` | `"1"` | — | agents/asset_dedup.py |
+| `ASSET_DEDUP_HAMMING` | `"32"` | (visual_hash.NEAR_DUP=108). So 32 cleanly isolates "literally the same clip" with a ~3× margin and never merges two distinct moments. (The reported iCloud+Slack | agents/asset_dedup.py |
 | `AV_BLOCK_REPROPOSE` | `"5"` | and lives INSIDE produce_and_render. RF keeps 1 propose (it has its own Giri retry loop). Pass batch_used_assets so each slot avoids the others' clips. PD 2026- | agents/launch.py |
 | `AV_CHAIN_CUTS` | `"1"` | is a declared continuous take with a single consistent subject; otherwise each cut drives Seedance from ITS OWN still (background stays consistent anyway via th | agents/cameraman.py |
 | `AV_CHAIN_SHOT_DELTA` | `"2"` | — | agents/writer_director.py |

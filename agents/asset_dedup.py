@@ -197,7 +197,11 @@ def dedup_asset(con: sqlite3.Connection, asset_id: str) -> str | None:
     CANONICAL (dup_of IS NULL) is the SAME FOOTAGE (best-frame Hamming ≤ NEAR_SAME_FOOTAGE,
     duration-consistent), mark this one dup_of that canonical. Returns the canonical id if
     marked, else None. Keeps new dual-path / re-share ingests from accumulating as the
-    backfill fills vphashes daily."""
+    backfill fills vphashes daily. Kill-switch: ASSET_DEDUP_ENABLED=0 makes this a no-op so
+    the nightly backfill stops re-marking (pair with `UPDATE assets SET dup_of=NULL` to fully
+    revert — the pool `dup_of IS NULL` filter is inert once nothing is marked)."""
+    if os.getenv("ASSET_DEDUP_ENABLED", "1") == "0":
+        return None
     from agents.visual_hash import hamming as _ham
     ensure_column(con)
     con.row_factory = sqlite3.Row
