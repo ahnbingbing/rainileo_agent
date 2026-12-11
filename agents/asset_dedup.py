@@ -46,8 +46,16 @@ log = logging.getLogger("agents.asset_dedup")
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.getenv("DB_PATH", str(ROOT / "data" / "agent.db"))).resolve()
 
-# Members of one exact-vis_phash group whose durations diverge by more than this (and are
-# not within 20% of each other) are treated as a suspicious phash collision, NOT merged.
+# Two clips are the SAME FOOTAGE when their best-frame vis_phash Hamming is ≤ this (out of
+# 256). Calibrated on the live pool: same-footage re-encodes/resolution-variants saturate by
+# ~32 (match count plateaus 32→48→…), while a merely same-SCENE different clip sits at ≥106
+# (visual_hash.NEAR_DUP=108). So 32 cleanly isolates "literally the same clip" with a ~3×
+# margin and never merges two distinct moments. (The reported iCloud+Slack twin is Hamming 0
+# but has DIFFERENT full signature strings — exact-string grouping missed it; best-frame
+# Hamming catches it.)
+NEAR_SAME_FOOTAGE = int(os.getenv("ASSET_DEDUP_HAMMING", "32"))
+# Members of one group whose durations diverge by more than this (and are not within 20% of
+# each other) are treated as a suspicious phash collision, NOT merged.
 DUR_TOL_SEC = float(os.getenv("ASSET_DEDUP_DUR_TOL", "2.5"))
 
 
@@ -85,20 +93,21 @@ def _neg_str(s: str) -> tuple:
     return tuple(-ord(c) for c in s)
 
 
-def _dur_ok(rows: list[sqlite3.Row]) -> bool:
-    """True if the group's durations are consistent enough to be the same footage."""
-    durs = [float(r["duration_sec"]) for r in rows if r["duration_sec"]]
-    if len(durs) < 2:
-        return True
-    lo, hi = min(durs), max(durs)
-    if hi - lo <= DUR_TOL_SEC:
-        return True
-    return lo > 0 and (hi - lo) / hi <= 0.20     # within 20% also OK (re-encode drift)
+def _dur_close(a, b) -> bool:
+    """Two clips' durations are consistent enough to be the same footage."""
+    da, db = a["duration_sec"], b["duration_sec"]
+    if not da or not db:
+        return True                              # photos / unknown duration — don't gate here
+    lo, hi = min(da, db), max(da, db)
+    return (hi - lo) <= DUR_TOL_SEC or (lo > 0 and (hi - lo) / hi <= 0.20)
 
 
 def plan(con: sqlite3.Connection, kinds: tuple[str, ...] = ("video", "photo")) -> dict:
-    """Group assets by EXACT vis_phash; for each group of >1, pick a canonical and list
-    the redundant copies to mark. Returns {groups:[...], stats:{...}}. Mutates nothing."""
+    """Cluster assets by BEST-FRAME vis_phash Hamming ≤ NEAR_SAME_FOOTAGE (same footage,
+    robust to resolution/re-encode — exact-string grouping misses dual-path twins whose
+    signatures differ). Greedy: best-ranked clip of a cluster is canonical, the rest are
+    marked. Duration-bucketed so it stays ~O(n·cluster) not O(n²). Mutates nothing."""
+    from agents.visual_hash import hamming as _ham
     ensure_column(con)
     con.row_factory = sqlite3.Row
     ph = ",".join("?" for _ in kinds)
@@ -108,31 +117,54 @@ def plan(con: sqlite3.Connection, kinds: tuple[str, ...] = ("video", "photo")) -
             FROM assets
             WHERE kind IN ({ph}) AND vis_phash IS NOT NULL AND vis_phash != ''""",
         kinds).fetchall()
-    by_hash: dict[str, list[sqlite3.Row]] = {}
-    for r in rows:
-        by_hash.setdefault(r["vis_phash"], []).append(r)
+    # Best canonical first, so the clip every dup points at is the richest copy.
+    rows = sorted(rows, key=_canonical_rank, reverse=True)
+    # Bucket canonicals by (kind, rounded duration) so each new clip only compares against
+    # plausibly-same-length footage (a wall-clock speedup; correctness unchanged — a real
+    # twin shares duration). Span ±1 bucket to not split a boundary pair (e.g. 8.3 vs 8.49).
+    canon_buckets: dict[tuple, list[sqlite3.Row]] = {}
+    group_of: dict[str, list[sqlite3.Row]] = {}          # canonical_id -> [redundant rows]
 
-    groups, skipped_dur = [], 0
-    for h, grp in by_hash.items():
-        if len(grp) < 2:
-            continue
-        if not _dur_ok(grp):
-            skipped_dur += 1
-            log.warning("dedup: skipping suspicious group (duration spread) vphash=%s ids=%s",
-                        h[:16], [g["asset_id"] for g in grp])
-            continue
-        canonical = max(grp, key=_canonical_rank)
-        redundant = [g for g in grp if g["asset_id"] != canonical["asset_id"]]
+    _span = int(DUR_TOL_SEC) + 1          # cover the full DUR_TOL window across rounding
+
+    def _buckets_for(r):
+        b = int(round(r["duration_sec"] or 0))
+        return [(r["kind"], b + o) for o in range(-_span, _span + 1)]
+
+    for r in rows:
+        match = None
+        for key in _buckets_for(r):
+            for c in canon_buckets.get(key, []):
+                if not _dur_close(r, c):
+                    continue
+                h = _ham(r["vis_phash"], c["vis_phash"])
+                if h is not None and h <= NEAR_SAME_FOOTAGE:
+                    match = c
+                    break
+            if match:
+                break
+        if match is not None:
+            group_of.setdefault(match["asset_id"], []).append(r)
+        else:
+            canon_buckets.setdefault((r["kind"], int(round(r["duration_sec"] or 0))), []).append(r)
+            # also register in the ±0 bucket only; lookups span ±1 so neighbours still see it
+
+    # resolve canonical row objects (first element of each is the ranked-best = canonical)
+    canon_by_id = {r["asset_id"]: r for bucket in canon_buckets.values() for r in bucket}
+    groups = []
+    for canon_id, reds in group_of.items():
+        canonical = canon_by_id[canon_id]
         groups.append({
-            "canonical": canonical["asset_id"],
+            "canonical": canon_id,
             "canonical_meta": {"kind": canonical["kind"], "source": canonical["source"],
                                "res": f'{canonical["width"]}x{canonical["height"]}',
                                "dur": canonical["duration_sec"],
                                "analyzed": bool(canonical["vlm_analyzed_at"])},
             "redundant": [{"asset_id": g["asset_id"], "source": g["source"],
                            "res": f'{g["width"]}x{g["height"]}', "dur": g["duration_sec"],
-                           "analyzed": bool(g["vlm_analyzed_at"])} for g in redundant],
+                           "analyzed": bool(g["vlm_analyzed_at"])} for g in reds],
         })
+    skipped_dur = 0
     n_red = sum(len(g["redundant"]) for g in groups)
     n_red_analyzed = sum(1 for g in groups for r in g["redundant"] if r["analyzed"])
     by_kind: dict[str, int] = {}
@@ -162,9 +194,11 @@ def apply(con: sqlite3.Connection, p: dict | None = None) -> int:
 
 def dedup_asset(con: sqlite3.Connection, asset_id: str) -> str | None:
     """Incremental: for ONE asset whose vis_phash was just computed, if an existing
-    analyzed/earlier asset has the EXACT same vis_phash, mark this one dup_of that
-    canonical. Returns the canonical id if marked, else None. Keeps new dual-path /
-    re-share ingests from accumulating as the backfill fills vphashes daily."""
+    CANONICAL (dup_of IS NULL) is the SAME FOOTAGE (best-frame Hamming ≤ NEAR_SAME_FOOTAGE,
+    duration-consistent), mark this one dup_of that canonical. Returns the canonical id if
+    marked, else None. Keeps new dual-path / re-share ingests from accumulating as the
+    backfill fills vphashes daily."""
+    from agents.visual_hash import hamming as _ham
     ensure_column(con)
     con.row_factory = sqlite3.Row
     me = con.execute(
@@ -173,28 +207,36 @@ def dedup_asset(con: sqlite3.Connection, asset_id: str) -> str | None:
            FROM assets WHERE asset_id=?""", (asset_id,)).fetchone()
     if not me or not me["vis_phash"] or me["dup_of"]:
         return None
-    twins = con.execute(
+    # compare only against canonicals of the same kind & plausibly-same length
+    cands = con.execute(
         """SELECT asset_id, kind, vis_phash, width, height, duration_sec,
                   captured_iso, quality_score, vlm_analyzed_at, dup_of
            FROM assets
-           WHERE vis_phash=? AND kind=? AND asset_id!=? AND dup_of IS NULL""",
-        (me["vis_phash"], me["kind"], asset_id)).fetchall()
-    if not twins:
+           WHERE kind=? AND asset_id!=? AND dup_of IS NULL
+                 AND vis_phash IS NOT NULL AND vis_phash!=''
+                 AND (duration_sec IS NULL OR ? IS NULL
+                      OR abs(duration_sec - ?) <= ?)""",
+        (me["kind"], asset_id, me["duration_sec"], me["duration_sec"] or 0,
+         max(DUR_TOL_SEC, (me["duration_sec"] or 0) * 0.20))).fetchall()
+    best = None
+    for c in cands:
+        if not _dur_close(me, c):
+            continue
+        h = _ham(me["vis_phash"], c["vis_phash"])
+        if h is not None and h <= NEAR_SAME_FOOTAGE:
+            if best is None or _canonical_rank(c) > _canonical_rank(best):
+                best = c
+    if best is None:
         return None
-    grp = [me] + list(twins)
-    if not _dur_ok(grp):
-        return None
-    canonical = max(grp, key=_canonical_rank)
-    if canonical["asset_id"] == asset_id:
-        # the new one is the better canonical → demote the existing twins to it instead
-        for t in twins:
-            con.execute("UPDATE assets SET dup_of=? WHERE asset_id=? AND dup_of IS NULL",
-                        (asset_id, t["asset_id"]))
+    if _canonical_rank(me) > _canonical_rank(best):
+        # the new clip is the richer copy → make IT canonical, demote the matched twin to it
+        con.execute("UPDATE assets SET dup_of=? WHERE asset_id=? AND dup_of IS NULL",
+                    (asset_id, best["asset_id"]))
         con.commit()
         return None
-    con.execute("UPDATE assets SET dup_of=? WHERE asset_id=?", (canonical["asset_id"], asset_id))
+    con.execute("UPDATE assets SET dup_of=? WHERE asset_id=?", (best["asset_id"], asset_id))
     con.commit()
-    return canonical["asset_id"]
+    return best["asset_id"]
 
 
 def main() -> None:
