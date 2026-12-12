@@ -1,8 +1,8 @@
 # scripts/CATALOG — reusable pipeline scripts (AUTO-GENERATED, do not edit)
 
-> Regenerate: `python3 scripts/gen_knowledge_index.py`. **Check here before writing a new script** — the thing you need may already exist (e.g. `build_bumpers.py`). Excludes 173 one-off `_*.py` diagnostics.
+> Regenerate: `python3 scripts/gen_knowledge_index.py`. **Check here before writing a new script** — the thing you need may already exist (e.g. `build_bumpers.py`). Excludes 175 one-off `_*.py` diagnostics.
 
-**113 reusable scripts.**
+**114 reusable scripts.**
 
 | script | purpose | usage |
 |--------|---------|-------|
@@ -119,3 +119,4 @@
 | `scripts/tts_narration_poc.py` | POC: TTS narration on one cut. | python3 scripts/tts_narration_poc.py \ |
 | `scripts/video_actions.py` | temporal ACTION/moment extraction from a clip via Gemini video. | python3 scripts/video_actions.py data/assets/clips/2026/med_..._icloud_x.mov |
 | `scripts/vlm_captioner_poc.py` | POC: Gemini Vision reads rendered video, writes captions. | python3 scripts/vlm_captioner_poc.py \ |
+| `scripts/y2k_overlay.py` | composite hand-built Y2K / 「990 사주아이」 PIXEL sprites onto a rendered MV cut. |  |
