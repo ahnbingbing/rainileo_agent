@@ -3378,7 +3378,7 @@ MV3의 Giri(§4.11)에 이어, 사람이 유일 게이트인 **모든 축**(레�
 
 **"집 사진 줬는데 왜 드리프트했나"의 코드 근거(AV 레인):** 올바른 메커니즘은 이미 있었다 — `scene_ref`(세트 캐노니컬 빈 방, 전 에피 공유)·`_scene_ref_is_clean`(살아있는 동물 있으면 "매 컷 bleed" 경고). **집행이 샜다:** ①주석(2026-06-14) 그대로 *set_anchor가 매니페스트에 안 꿰여서 매 렌더가 fresh GPT 방 생성 → 벤치/벽난로 drift* = **캐노니컬이 star-shaped로 강제되지 않고 중간에 fresh 폴백** ②`chain_from_prev`(Tier 3)가 **앞 컷 이어받기=체인** ③캐노니컬 대조 **검증 루프 없음**. → 레퍼를 *가진 것* ≠ *방법*. 뱅크를 **매 컷에 샐틈없이 star-shaped 투입 + 체인 제거 + VLM 재앵커**가 빠졌다.
 
-**Fix(이번 커밋 cbaf0e4·ca425b3, MV판):** `mv_still`에 per-MV `canonical_ref`(차+펫 앵커를 매 스틸 ref-lock에 포함)+verbatim CANONICAL_LOCK(killsw MV_CANONICAL_REF). RYA 식별 교정(whippet-slender 과잉→정상 컴팩트, PD 실물 ryani_real2.png). 검증: 차체·크롬휠 3컷 일관·랴니 정상 빌드. **미완(다음 빌드):** 엔티티 뱅크를 **장소 포함**으로 일반화 + **AV의 set_anchor 스레딩 누수 fix + chain_from_prev 폐기/star-shaped 전환 + VLM 게이트(MV_REVIEW_VLM) 배선** = 양 레인 통합 일관성 아키텍처.
+**Fix(이번 커밋 cbaf0e4·ca425b3, MV판):** `mv_still`에 per-MV `canonical_ref`(차+펫 앵커를 매 스틸 ref-lock에 포함)+verbatim CANONICAL_LOCK(killsw MV_CANONICAL_REF). RYA 식별 교정(whippet-slender 과잉→정상 컴팩트, PD 실물 ryani_real2.png). 검증: 차체·크롬휠 3컷 일관·랴니 정상 빌드. **진행(§4.24 B①, 커밋 fad455a):** 엔티티 뱅크의 **cast 축**이 shipped — `agents/mv_entities.py`가 per-MV `ROSTER`로 lock·refs·cast 파생을 단일 소스 게이팅(캐릭터 allowlist). **미완(다음 빌드):** 뱅크를 **장소 포함**으로 일반화(geometry/place 축) + **AV의 set_anchor 스레딩 누수 fix + chain_from_prev 폐기/star-shaped 전환 + VLM 게이트(MV_REVIEW_VLM) 배선** = 양 레인 통합 일관성 아키텍처.
 
 **교훈:** 생성 일관성은 "레퍼를 주면 된다"가 아니라 **엔티티별 protected 캐노니컬을 star-shaped로 매 샷에 강제 + 검증-재앵커**다. 체인은 drift를 누적한다. 우리 스틸-우선 i2v는 이미 black-box SOTA 경로 — 빠진 건 뱅크(장소 포함)·집행·검증이다.
 
@@ -3573,3 +3573,16 @@ mv04 드라이브 프로토를 PD가 프레임단위로 QC하며 per-cut i2v/gpt
 - **③ ★판정 축은 per-frame 품질이 아니라 *총비용*이다(PD 교정).** 내가 "i2v>ref"로 끝낼 뻔했으나 PD "비용 기준이면 ref도 괜찮아". per-call은 ref≈i2v(이미지 레퍼 토큰 가산 작음; video 레퍼만 크게 — fast 5s 720p≈$0.60). **진짜 비용은 스틸 제작+반복 grind**(철망 15라운드의 정체): i2v=컷당 완성 스틸 1장, interp=2장(최고가), **ref=캐노니컬이 정체성 들어주니 러프 스틸로 OK(최저가)**. 품질 바가 수용하면 **어려운/게스트 컷은 ref가 총비용상 옳다**.
 - **Fix(결정):** `MV_I2V_REF_AUTO`=드리프트-프론(멀티펫 + per-MV 드라이버가 선언한 게스트, 예 태풍이)만 자동 ref, 쉬운 솔로 코어=i2v(선명 유지), interp는 구도핀 필수 드문 컷만. 제네릭 `mv_render`는 로스터-불가지(`_is_drift_prone`=멀티+`drift_prone` 플래그), 게스트 선언은 per-MV 드라이버(올바른 분리). killsw `MV_I2V_REF_MODE`. 검증=dry-run 커맨드 + 진리표(무료) + c04 유료 A/B 1회(PD 승인, ref≈default로 밀 뻔한 걸 $1에 교정).
 - **#2 러프-스틸(shipped):** ref의 비용 이점을 *실제로 먹는* 단계 — ref-렌더될 컷은 스틸이 soft hint일 뿐(정체성=캐노니컬 사진)이라 **저품질로 충분**. `gen_still(quality=…)` 추가(gpt-image-2 edit에 전달), 드라이버 `do_stills`가 `_i2v_mode(cut)=="ref"`면 `quality=low`(env `MV_REF_STILL_QUALITY`), i2v 컷은 full 유지(스틸=프레임). 이로써 "완성 스틸 ref로 넣어 saving 미실현"(A/B의 최악 조합)이 해소 — ref 컷은 gpt-image 토큰·perfection grind를 안 쓴다. 무료 검증=per-cut 품질결정 표(ref→low, 솔로코어→full). 잔여=gpt-image-2가 `quality=low` 수용하는지 1-스틸 실확인(문서상 표준 파라미터, ~$0.01).
+
+## §4.24 C_rosterbank — 소프트 계약이 여러 파생에 *중복 가정*되면 한 곳만 땜질해도 재감염된다; 단일 로스터 소스로 게이팅하라 (2026-12-13, 캐릭터 드리프트 코드화 B①)
+
+**원칙:** "이 MV의 캐스트는 누구인가"는 lock 문구·스틸 refs·VLM 게이트 cast 세 파생이 **각자** 답하면 안 된다 — 한 번 선언한 **단일 소스(로스터)**가 모두를 게이팅해야 한다. 소프트 계약이 N곳에 복제되면, 한 곳을 고쳐도 나머지가 옛 가정을 집행해 **같은 결함이 재감염**된다(§4.16 "또 게이트"의 구조적 쌍 — 여긴 게이트가 아니라 *파생*의 중복).
+
+**근본(증상→뿌리):** 게스트 MV(태풍이, Leo 없음)의 솔로/모호 컷이 **엉뚱한 동물(Leo/고양이)을 소환**. `mv_render._lock`·`mv_still._refs_and_identity`·`mv_physics_gate.cast_and_checks_for`가 전부 **채널 기본 Ryani+Leo를 독립적으로 가정**했고, 드라이버는 **게이트만** 손 `_mv_cast`로 땜질 → lock·refs는 여전히 채널 기본을 읽는 **재감염면**. 6508348의 "solo-WS 락버그"(솔로컷에 pair 락이 딴 동물 호명)가 바로 이 클래스였고, case-by-case 땜질이라 일반화가 안 됐다(§4.11 "레인이 반복 요구하면 생성기가 아니라 체커/소스가 빠진 것"의 cast판).
+
+**Fix(단일 소스):** `agents/mv_entities.py` — MV가 `ROSTER`(캐릭터 키 하드 allowlist, 기본=채널 펫)를 선언하면 모든 파생이 그걸 읽는다. 모호(`both`/None)=로스터로 전개(Leo가 로스터에 없으면 등장 불가), 로스터 밖 명시 캐릭터=경고+드롭(조용한 소환 금지). 세 소비처는 위임으로 전환, 드라이버의 23줄 `_mv_cast`→`ROSTER=("ryani","taepoong")` 1줄. 매니페스트 경로(gate_i2v/gate_stills/mv_reviewer)도 `m["roster"]`를 컷에 전파(미래 producer 게스트-MV). killsw `MV_ENTITY_BANK`.
+
+- **① 바이트 동일은 "상수 복제"가 아니라 "상수 참조 + 회귀 pin"으로 보장한다.** per-캐릭터 디테일(문구·마킹·ref 경로)을 옮기지 않고 기존 상수를 lazy 참조 → 기본 로스터 산출이 구조적으로 동일. consumers 건드리기 *전에* `scripts/_mv_entities_regress.py`로 "mv_entities vs 레거시 함수" 8×7 lock+refs+cast 전수 비교해 동일 증명 → 그 다음 위임(이미 동일 증명된 것으로 교체라 리스크 0). "리팩터는 레거시 스냅샷을 pin하고 교체"가 안전 순서.
+- **② allowlist의 엄격함은 "선언 여부"로 켠다.** 로스터 미선언(기본값)은 레거시처럼 관대(명시 캐릭터 honor)하고, **명시 선언했을 때만** 하드 allowlist(off-roster 드롭). 그래야 기존 MV·미선언 게스트컷이 조용히 안 죽으면서, 선언이 곧 "엄격 계약 옵트인"이 된다.
+
+**교훈:** drift를 case-by-case로 땜질하는 자신을 발견하면 — 그 계약이 **몇 곳에 중복 가정**돼 있는지 세라. 하나만 고치면 나머지가 재감염한다. 답은 "또 땜질"이 아니라 **선언 1회→전 파생 게이팅**. 이는 §4.13(스틸 geometry를 star-shaped 캐노니컬로)의 **cast 축 자매** — §4.13이 "어떻게 생겼나"를 캐노니컬로 잠근다면, B①은 "누가 나오나"를 로스터로 잠근다. 장소 축(§4.13 미완)은 여전히 이연. 커밋 fad455a.
