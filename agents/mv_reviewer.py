@@ -126,6 +126,7 @@ def _vlm_still_checks(m: dict, report: dict) -> None:
             continue
         intended = (c.get("still_prompt") or c.get("action") or "").strip()
         canon = canonical_ref if G._canonical_applies(c) else None
+        c.setdefault("roster", m.get("roster"))   # B①: manifest roster → cut (None = channel default)
         cast, extra = G.cast_and_checks_for(c)
         verdict = G.inspect_still(str(vs[-1]), intended=intended, canonical_path=canon,
                                   cast=cast, extra_checks=extra)

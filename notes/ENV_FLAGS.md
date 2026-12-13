@@ -3,7 +3,7 @@
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. Grep this before adding a NEW flag —
 > the behaviour you want may already have a switch. Default `—` = no default / computed.
 
-**527 distinct flags.**
+**528 distinct flags.**
 
 | flag | default(s) | what it does | used in |
 |------|-----------|--------------|---------|
@@ -193,6 +193,7 @@
 | `MV_CANONICAL_REF` | `"1"` | per-MV canonical asset reference (recurring car + pets at correct size) — image anchor against cross-shot drift. Kill-switch MV_CANONICAL_REF=0. Resolve relativ | scripts/mv_still.py |
 | `MV_DROP_CANONICAL_FLOOR` | `"1"` | Canonical-anchor decision: honor the Director's explicit drop, OR floor it deterministically for a tight-face intimacy CU (so a forgotten flag still drops the a | agents/mv_director.py |
 | `MV_EDIT_TEMPLATE` | `"1"` | Edit-grammar template load runs FIRST and independently of homage — it's a separate enhancer (the reliable frame-analysis distilled into a shot-size mix / chang | agents/mv_producer.py |
+| `MV_ENTITY_BANK` | `"1"` | — | agents/mv_entities.py |
 | `MV_GATES` | `""` | — | agents/mv_producer.py |
 | `MV_HLG_NPL` | `"600"` | (YHIGH 255→~214) MV의 약간 가라앉은 무드에 맞게 착지한다. 무드는 brightness를 깎아서가 아니라 npl(하이라이트) + 가벼운 gamma/contrast로 만든다. saturation은 mobius가 과포화시키니 1.0 아래로만 당겨 'natural'로(PD "실 | scripts/make_mv.py |
 | `MV_I2V_QC_FRAMES` | `"4"` | — | agents/mv_physics_gate.py |

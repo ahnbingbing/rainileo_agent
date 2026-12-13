@@ -142,6 +142,21 @@ def check_still(img_path: str, *, intended: str, model: str | None = None) -> di
 def cast_and_checks_for(cut: dict) -> "tuple[str | None, list | None]":
     """Per-cut cast string + guest-character extra checks for the inspector, from one source.
 
+    Roster dispatcher (Phase B①): the DEFAULT / no-roster path is the channel logic below (Ryani+Leo),
+    byte-identical to before. When the cut declares a NON-default `roster` (a guest MV like Taepoong,
+    with no Leo), agents.mv_entities.cast_and_checks takes over so a solo cut does not inherit the
+    channel default that would EXPECT a cat (the c15 false-negative the driver's hand _mv_cast fixed).
+    MV_ENTITY_BANK=0 forces the channel path for an emergency rollback."""
+    from agents import mv_entities as E
+    roster = cut.get("roster")
+    if not roster or not E._bank_on() or E.normalize_roster(roster) == E.DEFAULT_ROSTER:
+        return _channel_cast_and_checks(cut)
+    return E.cast_and_checks(cut.get("subject"), roster)
+
+
+def _channel_cast_and_checks(cut: dict) -> "tuple[str | None, list | None]":
+    """Channel-default (Ryani+Leo) cast string + guest extra checks, derived from cut['subject'].
+
     inspect_still/inspect_i2v default to the Ryani+Leo cast and the default foreign-animal check.
     When a guest character is in the cut (Taepoong, Ryani's Jindo friend), that default would both
     (a) EXPECT a cat that should not be there — a stray cat then reads as 'correct' (the c15
@@ -230,6 +245,7 @@ def gate_i2v(slug: str, *, only: set | None = None, model: str | None = None,
         if not Path(mp4).exists():
             continue
         intended = (c.get("still_prompt") or c.get("action") or "").strip()
+        c.setdefault("roster", m.get("roster"))   # B①: manifest roster → cut (None = channel default)
         cast, extra = cast_and_checks_for(c)
         verdict = inspect_i2v(mp4, intended=intended, cast=cast, extra_checks=extra,
                               model=model, n=n)
@@ -282,6 +298,7 @@ def gate_stills(slug: str, *, only: set | None = None, max_regen: int = 2,
             continue
         intended = (c.get("still_prompt") or c.get("action") or "").strip()
         canon = canonical_ref if _canonical_applies(c) else None
+        c.setdefault("roster", m.get("roster"))   # B①: manifest roster → cut (also reaches gen_still regen below)
         cast, extra = cast_and_checks_for(c)
         verdict = inspect_still(str(vs[-1]), intended=intended, canonical_path=canon,
                                cast=cast, extra_checks=extra, model=model)

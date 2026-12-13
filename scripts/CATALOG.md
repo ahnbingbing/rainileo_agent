@@ -1,6 +1,6 @@
 # scripts/CATALOG — reusable pipeline scripts (AUTO-GENERATED, do not edit)
 
-> Regenerate: `python3 scripts/gen_knowledge_index.py`. **Check here before writing a new script** — the thing you need may already exist (e.g. `build_bumpers.py`). Excludes 175 one-off `_*.py` diagnostics.
+> Regenerate: `python3 scripts/gen_knowledge_index.py`. **Check here before writing a new script** — the thing you need may already exist (e.g. `build_bumpers.py`). Excludes 176 one-off `_*.py` diagnostics.
 
 **114 reusable scripts.**
 

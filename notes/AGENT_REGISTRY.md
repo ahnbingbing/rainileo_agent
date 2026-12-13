@@ -2,7 +2,7 @@
 
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. Find which module does X before writing new code. Purpose = module docstring's first line; entries = public top-level defs.
 
-**65 modules.**
+**66 modules.**
 
 | module | purpose | key entry points |
 |--------|---------|------------------|
@@ -38,6 +38,7 @@
 | `agents/models.py` | Central LLM / model canon (PD 2026-06-11). | — |
 | `agents/mv_director.py` | Stage 4 — MV Director (per-cut cue-sheet). | `direct_cuts()` |
 | `agents/mv_discovery.py` | Stage 0 — MV concept DISCOVERY. | `propose_mv_concepts()` |
+| `agents/mv_entities.py` | MV cast single-source (roster-aware entity resolution). | `normalize_roster()`, `resolve()`, `canonical_subject()`, `locks()`, `refs_and_identity()`, `cast_and_checks()` |
 | `agents/mv_physics_gate.py` | VLM still inspector for the MV lane — the pixel-level eyes the deterministic Giri lacks. | `inspect_still()`, `check_still()`, `cast_and_checks_for()`, `inspect_i2v()`, `gate_i2v()`, `gate_stills()` |
 | `agents/mv_principles.py` | the ONE source of MV quality principles. | `check_rf_clip_diversity()`, `check_rf_setting_grounding()`, `check_caption_sync()`, `check_solo_cut_foreign_pet()`, `check_anthropomorphic_smile()`, `check_pacing()`, `check_scene_variety()`, `check_concept_freshness()` |
 | `agents/mv_producer.py` | MV pipeline orchestrator — the `producer` analogue for original music videos. | `mv_dir()`, `manifest_path()`, `new_manifest()`, `load_manifest()`, `save_manifest()`, `file_hash()`, `cut_needs_render()`, `mark_cut_dirty()` |

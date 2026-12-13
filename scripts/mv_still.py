@@ -82,21 +82,12 @@ RYAP = str(REF / "ryani_real2.png")
 TAEP = str(REF / "taepoong_canonical.png")   # Taepoong guest-character canonical (PD-approved v03)
 
 
-def _refs_and_identity(subject: str) -> tuple[list[str], str]:
-    subject = (subject or "both").lower().replace("+", "_")
-    if subject == "ryani":
-        return [RYAP], f"Ryani is {RYA}. {RYA_ANAT}"
-    if subject == "leo":
-        return [LEOP], f"Leo is {LEO}. {LEO_TAIL}"
-    if subject == "taepoong":
-        return [TAEP], f"Taepoong is {TAE}. {TAE_ANAT}"
-    if subject in ("ryani_taepoong", "taepoong_ryani", "rya_tae"):
-        # Ryani (frenchie) is a bit SMALLER/shorter than Taepoong (the athletic Jindo).
-        return [RYAP, TAEP], (f"Ryani is {RYA}. {RYA_ANAT} Taepoong is {TAE}. {TAE_ANAT} Ryani the French "
-                              "bulldog is a bit SMALLER and shorter than Taepoong the taller athletic Jindo.")
-    # Size: Ryani (French bulldog) is SLIGHTLY BIGGER than Leo (cat) — PD 2026-11-19 refinement.
-    return [LEOP, RYAP], (f"Leo is {LEO}. {LEO_TAIL} Ryani is {RYA}. {RYA_ANAT} Ryani the French "
-                          "bulldog is SLIGHTLY BIGGER / a bit larger than Leo the cat.")
+def _refs_and_identity(subject: str, roster=None) -> tuple[list[str], str]:
+    """Reference images + identity text per subject. The RYAP/LEOP/TAEP + identity constants live here;
+    the roster-aware dispatch (so 'both' on a Leo-less MV refs the roster pair, not Leo) lives in
+    agents.mv_entities.refs_and_identity (Phase B①). Byte-identical for the default roster."""
+    from agents import mv_entities as E
+    return E.refs_and_identity(subject, roster)
 
 
 # Canonical role-label (official gpt-image multi-ref guide: give each input ref a ROLE, don't re-describe
@@ -177,7 +168,7 @@ def build_prompt(cut: dict, style: str | None = None, canonical: bool = False,
                  (f"STYLE: {world}" if world else ""), exclude, (photo_style or PHOTO)]
         return " ".join(p for p in parts if p)
 
-    _, identity = _refs_and_identity(cut.get("subject", "both"))
+    _, identity = _refs_and_identity(cut.get("subject", "both"), cut.get("roster"))
     # P2 boundary continuity: the LAST reference is the previous shot's ending frame. Separate the two
     # anchor roles (Disen/Relax-Forcing) — POSITION/POSE flows from it, IDENTITY stays locked to the
     # character photos (star-shaped, never a chain that accumulates drift). Positive-phrased.
@@ -243,7 +234,7 @@ def gen_still(cut: dict, out_dir: Path, *, size: str = "1024x1536", style: str |
     across the boundary while identity stays on the character refs. Opt-in (MV_BOUNDARY_ANCHOR=1)."""
     from openai import OpenAI
     client = OpenAI()
-    refs, _ = _refs_and_identity(cut.get("subject", "both"))
+    refs, _ = _refs_and_identity(cut.get("subject", "both"), cut.get("roster"))
     # Extra reference images (e.g. a real garment/prop the cut must match — a scarf, a collar). Appended
     # after the character refs so identity leads; the prompt names what to take from them.
     if extra_refs:

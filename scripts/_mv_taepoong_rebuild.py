@@ -31,6 +31,13 @@ sys.path.insert(0, str(ROOT))
 WORK = ROOT / "data/tmp/mv/mv_e2e_cat/rebuild"
 STILLS = WORK / "stills"
 CUTS_DIR = WORK / "i2v"
+
+# ★MV ROSTER (Phase B①) — this MV's cast is Ryani + the guest Jindo Taepoong, NEVER Leo. Declaring it
+# once here makes the entity bank (agents.mv_entities) gate EVERY derivation — the lock phrasing
+# (mv_render._lock), the still refs/identity (mv_still._refs_and_identity) AND the VLM gate cast
+# (mv_physics_gate.cast_and_checks_for) — so an ambiguous/solo cut can never summon Leo. This replaces
+# the old hand _mv_cast, which patched only the gate and left lock/refs reading the channel default.
+ROSTER = ("ryani", "taepoong")
 SONG = ROOT / "data/tmp/mv/mv_e2e_cat/song/style1.mp3"
 
 # Scene settings (coherent within a scene).
@@ -312,7 +319,7 @@ def _cut_for_render(c: dict) -> dict:
     drift_prone = "taepoong" in (c.get("subject") or "").lower()
     return {"tag": c["tag"], "subject": c["subject"], "shot_size": c["shot_size"],
             "camera_move": c["camera_move"], "still_prompt": still, "motion_prompt": motion,
-            "drift_prone": drift_prone,
+            "drift_prone": drift_prone, "roster": ROSTER,
             "still": {"path": _latest_still(c["tag"])}}
 
 
@@ -329,22 +336,11 @@ def _latest_still(tag: str) -> str:
 
 
 def _mv_cast(subject: str):
-    """Cast for the Q1 gate SCOPED TO THIS MV's roster = Ryani + Taepoong, NEVER Leo. The channel
-    default (cast_and_checks_for) assumes Ryani+Leo, so a solo-Ryani cut here is wrongly flagged
-    'missing orange tabby cat' and a 'both' cut wrongly expects the cat. Derive per this MV instead."""
+    """Q1-gate cast SCOPED TO THIS MV's roster = Ryani + Taepoong, NEVER Leo — now just the entity-bank
+    roster path (Phase B① replaced the hand roster). Kept as a thin shim so the two QC call sites read
+    cleanly; the channel default (Ryani+Leo) would wrongly expect a cat on a solo-Ryani cut here."""
     from agents import mv_physics_gate as G
-    s = (subject or "").lower()
-    if "taepoong" in s:
-        return G.cast_and_checks_for({"subject": subject if ("ryani" in s or "rya" in s) else "taepoong"})
-    rya = ("one small BLACK TAILLESS French bulldog (bat ears, a generous white chest bib, white chin and "
-           "paws, NO tail)")
-    _, tae_checks = G.cast_and_checks_for({"subject": "taepoong"})
-    tae = "one athletic YELLOW Korean Jindo (BLACK nose, erect pricked ears, a curled tail)"
-    if s == "ryani":
-        return rya + " — the only animal", None
-    if s == "both":
-        return f"{rya} and {tae}", tae_checks
-    return G.cast_and_checks_for({"subject": subject})
+    return G.cast_and_checks_for({"subject": subject, "roster": ROSTER})
 
 
 def do_stills(only=None):

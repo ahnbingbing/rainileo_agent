@@ -122,7 +122,7 @@ def _camera_fixed(cut: dict, fast: bool = False) -> bool:
     return _cam_phrase(cut.get("camera_move")) == "Camera holds still."
 
 
-def _lock(subject: str, shot: str = "") -> str:
+def _lock(subject: str, shot: str = "", roster=None) -> str:
     """Shot-aware character lock — MUST mirror the still's build_prompt shot handling, or i2v
     re-introduces what the still correctly dropped:
       • insert / detail cut → NO lock at all. The still has no full pet (just an object/paw/blanket);
@@ -130,27 +130,12 @@ def _lock(subject: str, shot: str = "") -> str:
         (PD: equalizer inserts grew pets; Ryani peeked out from under the blanket).
       • WS / aerial → distance lock (silhouette, markings not emphasized) — naming markings here
         inflates them and splits the tail at small scale.
-      • CU / MS / ECU → full per-subject marking lock (detail is wanted and holds)."""
-    sh = (shot or "").strip().lower()
-    if sh == "insert":
-        return ""
-    s = (subject or "both").lower().replace("+", "_")
-    has_tae = "taepoong" in s
-    if sh in ("ws", "aerial"):
-        if s == "taepoong":
-            return LOCK_WS_TAE
-        if s == "ryani":
-            return LOCK_WS_RYA
-        return LOCK_WS_RT if has_tae else LOCK_WS
-    if s == "ryani":
-        return LOCK_RYANI
-    if s == "leo":
-        return LOCK_LEO
-    if s == "taepoong":
-        return LOCK_TAEPOONG
-    if s in ("ryani_taepoong", "taepoong_ryani", "rya_tae"):
-        return LOCK_RYA_TAE
-    return LOCK_BOTH
+      • CU / MS / ECU → full per-subject marking lock (detail is wanted and holds).
+
+    The LOCK_* constants live here; the roster-aware dispatch (so 'both' on a Leo-less MV can't lock
+    Leo) lives in agents.mv_entities.locks (Phase B①). Byte-identical for the default roster."""
+    from agents import mv_entities as E
+    return E.locks(subject, shot, roster)
 
 
 def _sanitize(motion: str) -> str:
@@ -186,7 +171,7 @@ def motion_prompt(cut: dict, fast: bool = True) -> str:
     # Inserts are detail shots of an object only — say so positively (Seedance is negation-averse) so
     # it animates the object, not a conjured subject.
     insert_framing = "This is a detail shot of the object only. " if (cut.get("shot_size") or "").strip().lower() == "insert" else ""
-    lock = _lock(cut.get("subject"), cut.get("shot_size"))
+    lock = _lock(cut.get("subject"), cut.get("shot_size"), cut.get("roster"))
     # Preserve the approved still (Seedance drifts in motion: it conjured a stray cat and tore the fence,
     # PD 2026-12-05). FULLY positive — naming the thing to forbid ("no cat") summons it in a negation-averse
     # model (T2I-NSI arXiv:2611.09304). Assert the wanted end-state instead: the set is already complete.
@@ -208,7 +193,7 @@ def _i2v_ref_images(cut: dict, still_p: str) -> list[str]:
     refs = [still_p]
     try:
         from scripts.mv_still import _refs_and_identity
-        char_refs, _ = _refs_and_identity(cut.get("subject", "both"))
+        char_refs, _ = _refs_and_identity(cut.get("subject", "both"), cut.get("roster"))
         for r in char_refs:
             rp = r if Path(r).is_absolute() else str(ROOT / r)
             if rp not in refs and Path(rp).exists():
