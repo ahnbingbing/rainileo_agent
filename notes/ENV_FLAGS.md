@@ -3,7 +3,7 @@
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. Grep this before adding a NEW flag —
 > the behaviour you want may already have a switch. Default `—` = no default / computed.
 
-**524 distinct flags.**
+**526 distinct flags.**
 
 | flag | default(s) | what it does | used in |
 |------|-----------|--------------|---------|
@@ -196,6 +196,8 @@
 | `MV_GATES` | `""` | — | agents/mv_producer.py |
 | `MV_HLG_NPL` | `"600"` | (YHIGH 255→~214) MV의 약간 가라앉은 무드에 맞게 착지한다. 무드는 brightness를 깎아서가 아니라 npl(하이라이트) + 가벼운 gamma/contrast로 만든다. saturation은 mobius가 과포화시키니 1.0 아래로만 당겨 'natural'로(PD "실 | scripts/make_mv.py |
 | `MV_I2V_QC_FRAMES` | `"4"` | — | agents/mv_physics_gate.py |
+| `MV_I2V_REF_AUTO` | `"0"` | — | scripts/mv_render.py |
+| `MV_I2V_REF_MODE` | `"1"` | — | scripts/mv_render.py |
 | `MV_PAST_CATALOG` | `"1"` | — | agents/mv_producer.py |
 | `MV_PHYSICS_GATE` | `"1"` | — | agents/mv_physics_gate.py |
 | `MV_PHYSICS_GATE_I2V` | `"1"` | — | agents/mv_physics_gate.py |

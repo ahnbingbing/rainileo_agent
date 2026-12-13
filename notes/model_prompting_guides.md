@@ -261,6 +261,14 @@ masterpiece")는 효과 없음 — 구체적 가시 디테일이 이김.
 - **온스크린 텍스트 실제 위험** — 모델이 자막을 렌더(공식 예시도 내레이션을 하단 자막으로). 위 문구로 적극 억제.
 - **watermark는 별도 API 파라미터**(`--wm` 기본 false) + 모델이 텍스트/로고 환각 → 둘 다 억제.
 - **모션 진폭은 degree 부사+바디파트 구체성**으로(숫자 노브 없음). `--cf`(camera_fixed)는 카메라만 고정.
+
+### Modes: i2v / interp / ref(Omni Reference) — 셋 다 fast 지원 (cross-shot drift 레버)
+Seedance 2.0 **standard·fast·mini 전부 Omni Reference 지원**(공식 docs 검색 확인 2026-12-13: *"Seedance 2.0 fast supports all Omni reference capabilities including image reference"*). `scripts/animate_seedance_i2v.py`가 세 모드 노출:
+- **i2v**(기본): `first_frame`=승인 스틸만. 스틸이 구도·정체성을 프레임1에 고정하나 **클립 중간 드리프트는 못 막음**(철망 환각·레오 소환 클래스).
+- **interp**: `first_frame`+`last_frame` 양끝 핀 → 중간이 prior로 못 샘(저확률/철망류 컷의 구조 레버). last-frame은 호출자가 준비(승인 스틸 재포즈 edit).
+- **ref(Omni)**: `reference_image` **0–9장**(role="reference_image"), `first_frame` **없음**. 모델이 refs를 앵커로 씬 생성 → **클립 전체** 정체성 유지. **★cross-shot/게스트 드리프트의 i2v-단계 해법**(star-shaped: 매 컷 같은 캐노니컬 사진). 우리 A1 배선(`mv_render._i2v_ref_images`) = **승인 스틸(소프트 구도 앵커) + 엔티티 캐노니컬 사진**(leo_real/ryani_real2/taepoong_canonical)을 ref로. killsw `MV_I2V_REF_MODE`, opt-in `cut["i2v_mode"]`.
+- **★제약(BytePlus)**: `first_frame`/`last_frame`와 `reference_*`는 **한 호출에서 못 섞음**(그래서 ref는 스틸을 하드 first_frame으로 못 쓰고 *ref 중 하나로* 넣는다). reference_**image**는 base64 OK(우리 `_image_block`), reference_**video**만 공개 HTTPS URL 필요. **fast는 5s 상한**(우리 기본 5s라 무관).
+- **★A/B 1차증거(2026-12-13, c04 두펫 코끝): ref는 "공짜 드리프트 해법"이 아니다 — 이미 스틸-ref-lock+프롬프트락으로 잡힌 컷은 i2v가 ref보다 낫다.** ref는 first_frame을 하드핀 못 해 **구도 제어를 잃고**, c04에선 태풍이 머리가 오히려 더 뭉개져 메시-통과 실패에 근접. **원칙 = 모드는 드리프트 *종류*로 고른다**: ①스틸+프롬프트락이 잡는 일반 드리프트 → **i2v**(기본) ②양끝 포즈 아는 저확률/철망류 구조 드리프트 → **interp**(스틸 유지+끝핀, 구도 보존) ③**좋은 스틸인데도** 클립 중간 정체성이 지속 붕괴(캐릭터 모핑·엉뚱 동물 소환)하는 드문 경우만 → **ref**(구도 희생하고 정체성 조건화). ref를 default로 켜지 말 것. `MV_I2V_REF_MODE`+opt-in `cut["i2v_mode"]`로 ref는 그런 컷에만.
 - **고유명사/moderation: 공식 지침 없음**(thin). 우리 CLAUDE.md의 "Leo/Ryani 회피, breed/color, 랴니 no tail"은 **우리 테스트 lore**이지 BytePlus 공식 아님. (community, unverified: warp/morph/name 토큰 간헐 트립 — 우리 로그와 일치하나 1차 페이지엔 없음.)
 
 ### Good vs bad example

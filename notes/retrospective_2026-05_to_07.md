@@ -3562,3 +3562,14 @@ mv04 드라이브 프로토를 PD가 프레임단위로 QC하며 per-cut i2v/gpt
 - **⑥ 예쁜 컷 ≠ 완성 — 전수 프레임QC가 결함을 잡는다.** 와이드 스프라이트의 ffmpeg `scale`-pop 식이 말풍선을 **보이지 않게** 만든 버그를 자가 프레임QC로 포착(격리 테스트=pop off면 보임)→와이드 말풍선은 pop off, bob만. 모델/도구 탓 전에 내 합성 결과를 프레임으로 읽어라(§4.15 계보).
 
 **메타:** MV 레퍼 작업의 반복 실패는 거의 "레퍼를 *실제로* 소비 안 함"의 변주다 — 과소-소싱(①)·레퍼-오독(②)·상징 과잉이식(③)·실측 생략(⑤)·자가QC 생략(⑥) 전부. PD가 정확한 스타일 레퍼(shutterstock 링크)를 주면 그걸 바이트로 받아 끝까지 분해하고, 그 *미감*을 소유 자산으로 재현하라. 레시피는 드라이버 `REC` 한 곳(컷×대사×머리좌표×데코)에서 수정→`--overlay --only cNN`로 그 컷만 재렌더, 베이스 MV가 바뀌면 `--overlay` 한 커맨드로 재적용. 검증 전부 무료(PIL/ffmpeg, 유료 렌더 0 — [[no_paid_e2e_for_verification]]).
+
+## §4.23 C_i2vdriftmodes — i2v 모드는 드리프트 *종류*로 고르고, 품질 아닌 *총비용*으로 판정한다 (2026-12-13, 캐릭터 드리프트 코드화 A1)
+
+**맥락:** 랴니·레오는 스틸 ref-lock(star-shaped)으로 "완벽"해졌지만 **게스트(태풍이)+컷간 드리프트**가 남은 1번 문제(PD). 근본 구멍 = **i2v 단계**: `mv_render.render_cut`이 `--mode i2v` 하드코딩이라 i2v엔 **첫 프레임(스틸)만** 주고 그 다음은 모델 자유 → 스틸이 완벽해도 **클립 중간 정체성 붕괴**(철망 환각·엉뚱 동물 소환). Seedance엔 `--mode ref`(Omni Reference, 레퍼 0–9장, first_frame 없음)·`--mode interp`(first+last 핀)가 **이미 구현돼 있는데 mv_render가 안 씀**. A1 = ref 배선(`_i2v_ref_images`=승인스틸 + 엔티티 캐노니컬).
+
+**교훈(실패→근본→fix):**
+- **① "fast가 ref 지원하나 몰라 유료 테스트 필요" = 틀림. docs가 답한다.** `--camera-fixed`가 fast 미지원이던 전례로 ref도 그럴 거라 지레짐작했으나, 공식 docs 검색이 *"Seedance 2.0 fast supports all Omni reference"*를 확정. **돈 쓰기 전에 문서부터**(docs도 1차 증거 — §4.21 계보의 "추정 말고 1차증거"의 문서판; [[reference_analysis_must_be_actual_media]]를 API 스펙에).
+- **② ref는 "공짜 드리프트 해법"이 아니다 — 모드는 드리프트 *종류*로 고른다.** c04 두펫 A/B 1차증거: **모션/구도는 i2v가 명확히 우위**(ref는 first_frame 하드핀 못 해 구도 상실→태풍이 머리 뭉개져 메시-통과 근접). ⇒ ①스틸+프롬프트락이 잡는 일반 드리프트 → **i2v** ②양끝 포즈 아는 저확률/철망류 **구조** 드리프트 → **interp**(스틸 유지+끝핀, 구도 보존) ③좋은 스틸인데도 중간 정체성 지속 붕괴하는 드문 경우만 → **ref**(구도 희생, 정체성 조건화). cf [[crossshot_consistency_canonical]]의 star-shaped를 *스틸 단계*는 이미 적용 — i2v 단계 확장이 A1.
+- **③ ★판정 축은 per-frame 품질이 아니라 *총비용*이다(PD 교정).** 내가 "i2v>ref"로 끝낼 뻔했으나 PD "비용 기준이면 ref도 괜찮아". per-call은 ref≈i2v(이미지 레퍼 토큰 가산 작음; video 레퍼만 크게 — fast 5s 720p≈$0.60). **진짜 비용은 스틸 제작+반복 grind**(철망 15라운드의 정체): i2v=컷당 완성 스틸 1장, interp=2장(최고가), **ref=캐노니컬이 정체성 들어주니 러프 스틸로 OK(최저가)**. 품질 바가 수용하면 **어려운/게스트 컷은 ref가 총비용상 옳다**.
+- **Fix(결정):** `MV_I2V_REF_AUTO`=드리프트-프론(멀티펫 + per-MV 드라이버가 선언한 게스트, 예 태풍이)만 자동 ref, 쉬운 솔로 코어=i2v(선명 유지), interp는 구도핀 필수 드문 컷만. 제네릭 `mv_render`는 로스터-불가지(`_is_drift_prone`=멀티+`drift_prone` 플래그), 게스트 선언은 per-MV 드라이버(올바른 분리). killsw `MV_I2V_REF_MODE`. 검증=dry-run 커맨드 + 진리표(무료) + c04 유료 A/B 1회(PD 승인, ref≈default로 밀 뻔한 걸 $1에 교정).
+- **미완(#2, 다음):** ref의 비용 이점을 *실제로 먹으려면* ref 컷 스틸을 **러프로**(gpt-image quality↓·QC 리롤 스킵) — `gen_still(rough=True)`. 지금 A1은 완성 스틸을 ref로 넣어 saving 미실현(그래서 A/B에서 "스틸값 다 쓰고 출력만 soft"=최악 조합이었음). #2가 grind 절감의 핵심.

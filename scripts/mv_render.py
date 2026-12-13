@@ -196,7 +196,55 @@ def motion_prompt(cut: dict, fast: bool = True) -> str:
     return f"{motion} {insert_framing}{cam} {lock} {preserve}".strip().replace("  ", " ")
 
 
-def render_cut(cut: dict, out_dir: Path, *, seconds: int = 5, fast: bool = True) -> Path | None:
+def _i2v_ref_images(cut: dict, still_p: str) -> list[str]:
+    """Reference-image set for Seedance `--mode ref` (Omni Reference) — the A1 cross-shot drift lever.
+
+    BytePlus forbids mixing first_frame with reference_* (CLAUDE.md Seedance modes), so ref mode drops
+    the approved still as the hard first frame. We recover its COMPOSITION by passing the still itself as
+    the FIRST reference image (a soft scene/pose anchor), then the per-entity CANONICAL character photos
+    (leo_real/ryani_real2/taepoong_canonical, resolved from the cut's subject) as IDENTITY anchors — so
+    the model holds each character for the WHOLE clip, not just frame 1 (fixes mid-clip drift / the wrong
+    animal getting summoned). Star-shaped (every cut → the same canonical photos, never a chain)."""
+    refs = [still_p]
+    try:
+        from scripts.mv_still import _refs_and_identity
+        char_refs, _ = _refs_and_identity(cut.get("subject", "both"))
+        for r in char_refs:
+            rp = r if Path(r).is_absolute() else str(ROOT / r)
+            if rp not in refs and Path(rp).exists():
+                refs.append(rp)
+    except Exception as e:  # noqa: BLE001
+        log.warning("ref-image resolve failed for %s: %s", cut.get("tag"), str(e)[:100])
+    return refs[:9]   # BytePlus cap
+
+
+def _is_drift_prone(cut: dict) -> bool:
+    """A cut where identity drift is the real risk → worth ref mode's identity-conditioning (even at the
+    cost of composition crispness). Deterministic: MULTI-SUBJECT (2+ pets in one frame = hardest identity,
+    the solo-WS-lock / wrong-animal class) OR a per-MV-declared GUEST character (driver sets drift_prone —
+    e.g. Taepoong, who has no reliable real footage, unlike the core Ryani/Leo). Easy solo core cuts → i2v."""
+    if cut.get("drift_prone"):
+        return True
+    s = (cut.get("subject") or "").lower()
+    return "both" in s or "_" in s or "+" in s
+
+
+def _i2v_mode(cut: dict) -> str:
+    """Resolve the Seedance mode. Precedence: explicit cut['i2v_mode'] > MV_I2V_REF_AUTO drift-prone policy
+    > 'i2v' default. PD 2026-12-13 cost call: ref is acceptable and cheaper-to-author on hard cuts (identity
+    from canonical refs → skip the still-perfection grind), so drift-prone cuts auto-ref when MV_I2V_REF_AUTO=1.
+    i2v stays sharper in motion, so EASY cuts keep i2v. MV_I2V_REF_MODE=0 force-disables ALL ref (kill)."""
+    ref_off = os.getenv("MV_I2V_REF_MODE", "1") == "0"
+    explicit = (cut.get("i2v_mode") or "").lower()
+    if explicit in ("ref", "interp", "i2v"):
+        return "i2v" if (explicit == "ref" and ref_off) else explicit
+    if not ref_off and os.getenv("MV_I2V_REF_AUTO", "0") == "1" and _is_drift_prone(cut):
+        return "ref"
+    return "i2v"
+
+
+def render_cut(cut: dict, out_dir: Path, *, seconds: int = 5, fast: bool = True,
+               mode: str | None = None, dry_run: bool = False) -> Path | None:
     still = cut.get("still", {}).get("path")
     if not still:
         raise SystemExit(f"cut {cut['tag']} has no still to animate")
@@ -206,14 +254,38 @@ def render_cut(cut: dict, out_dir: Path, *, seconds: int = 5, fast: bool = True)
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"{cut['tag']}.mp4"
     prompt = motion_prompt(cut, fast=fast)
-    cmd = [sys.executable, str(SEEDANCE), "--mode", "i2v", "--image", still_p,
-           "--prompt", prompt, "--seconds", str(seconds), "--ratio", "9:16", "--output", str(out)]
+    md = (mode or _i2v_mode(cut))
+    cmd = [sys.executable, str(SEEDANCE), "--prompt", prompt,
+           "--seconds", str(seconds), "--ratio", "9:16", "--output", str(out)]
+    if md == "ref":
+        # A1 — Omni Reference: still (soft composition anchor) + canonical character photos (identity).
+        refs = _i2v_ref_images(cut, still_p)
+        cmd += ["--mode", "ref"]
+        for r in refs:
+            cmd += ["--ref-image", r]
+        anchor = f"ref×{len(refs)} ({', '.join(Path(r).name for r in refs)})"
+    elif md == "interp":
+        # A2 — first+last pin. last-frame must be prepared by the caller (cut['last_frame_path']).
+        lf = cut.get("last_frame_path")
+        lf_p = (lf if (lf and Path(lf).is_absolute()) else str(ROOT / lf)) if lf else None
+        if not lf_p or not Path(lf_p).exists():
+            log.warning("%s: interp requested but no last_frame_path — falling back to i2v", cut["tag"])
+            md = "i2v"
+        else:
+            cmd += ["--mode", "interp", "--image", still_p, "--last-frame", lf_p]
+            anchor = f"interp ({Path(still_p).name}→{Path(lf_p).name})"
+    if md == "i2v":
+        cmd += ["--mode", "i2v", "--image", still_p]
+        anchor = Path(still_p).name
     if fast:
         cmd.append("--fast")
-    if _camera_fixed(cut, fast):
-        cmd.append("--camera-fixed")   # native camera anchor-lock, STANDARD model only (fast rejects it) (M1)
-    print(f"==> {cut['tag']}: {Path(still_p).name} -> {out.name}")
+    if md in ("i2v", "interp") and _camera_fixed(cut, fast):
+        cmd.append("--camera-fixed")   # native camera anchor-lock, STANDARD only (fast rejects); N/A to ref
+    print(f"==> {cut['tag']} [{md}]: {anchor} -> {out.name}")
     print(f"    {prompt[:120]}")
+    if dry_run:
+        print("    DRY-RUN cmd:", " ".join(cmd))
+        return None
     r = subprocess.run(cmd, cwd=str(ROOT))
     if r.returncode != 0 or not out.exists():
         print(f"    FAILED {cut['tag']}")

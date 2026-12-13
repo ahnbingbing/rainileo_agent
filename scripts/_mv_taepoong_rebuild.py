@@ -306,8 +306,13 @@ def _cut_for_render(c: dict) -> dict:
     guard = SOLO_GUARD.get((c["subject"] or "").lower())
     if guard:
         still = f"{still} {guard}"
+    # Taepoong is the GUEST character (no reliable real footage, unlike core Ryani/Leo) → drift-prone,
+    # so MV_I2V_REF_AUTO routes his cuts to ref mode (identity from taepoong_canonical). Multi-pet cuts
+    # are flagged by _is_drift_prone's subject check already.
+    drift_prone = "taepoong" in (c.get("subject") or "").lower()
     return {"tag": c["tag"], "subject": c["subject"], "shot_size": c["shot_size"],
             "camera_move": c["camera_move"], "still_prompt": still, "motion_prompt": motion,
+            "drift_prone": drift_prone,
             "still": {"path": _latest_still(c["tag"])}}
 
 
