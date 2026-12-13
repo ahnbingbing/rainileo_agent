@@ -3574,6 +3574,17 @@ mv04 드라이브 프로토를 PD가 프레임단위로 QC하며 per-cut i2v/gpt
 - **Fix(결정):** `MV_I2V_REF_AUTO`=드리프트-프론(멀티펫 + per-MV 드라이버가 선언한 게스트, 예 태풍이)만 자동 ref, 쉬운 솔로 코어=i2v(선명 유지), interp는 구도핀 필수 드문 컷만. 제네릭 `mv_render`는 로스터-불가지(`_is_drift_prone`=멀티+`drift_prone` 플래그), 게스트 선언은 per-MV 드라이버(올바른 분리). killsw `MV_I2V_REF_MODE`. 검증=dry-run 커맨드 + 진리표(무료) + c04 유료 A/B 1회(PD 승인, ref≈default로 밀 뻔한 걸 $1에 교정).
 - **#2 러프-스틸(shipped):** ref의 비용 이점을 *실제로 먹는* 단계 — ref-렌더될 컷은 스틸이 soft hint일 뿐(정체성=캐노니컬 사진)이라 **저품질로 충분**. `gen_still(quality=…)` 추가(gpt-image-2 edit에 전달), 드라이버 `do_stills`가 `_i2v_mode(cut)=="ref"`면 `quality=low`(env `MV_REF_STILL_QUALITY`), i2v 컷은 full 유지(스틸=프레임). 이로써 "완성 스틸 ref로 넣어 saving 미실현"(A/B의 최악 조합)이 해소 — ref 컷은 gpt-image 토큰·perfection grind를 안 쓴다. 무료 검증=per-cut 품질결정 표(ref→low, 솔로코어→full). 잔여=gpt-image-2가 `quality=low` 수용하는지 1-스틸 실확인(문서상 표준 파라미터, ~$0.01).
 
+### §4.23 추가 — C_interpfromedit: 과거 기각을 재시도할 땐 기각의 *근본 원인*이 새 맥락에 전이되는지부터 확인하라 (2026-12-13, A2 interp 끝프레임)
+
+**원칙:** "그거 전에 해봤는데 PD가 깠어"는 재시도를 막는 근거가 **아니다** — 기각의 *근본 원인*을 집어내고 그게 **지금 맥락에 전이되는지**를 확인해야 한다. 근본이 새 경로엔 안 생긴다면, 과거 기각은 무효다. (knowledge-first의 핵심 반례: 기록을 "하지 마라"로만 읽으면 유효한 레버를 영영 못 쓴다 — 기록은 *왜*를 주지 *금지*를 주는 게 아니다.)
+
+**사례:** first+last interp는 2026-07-01 AV에서 **명시적으로 기각**됐다(PD "2d 애니느낌·원근 사라짐", 3사 배심 실사감 i2v 만장일치). knowledge-search가 이 doc을 먼저 올렸고 — 빌드 전에 멈춰 근본을 읽었다: **기각 근본 = interp가 배경을 두 스틸에 구워야 하는데(BytePlus: first/last↔ref 혼용불가) 그 "굽기"가 `AV_PRECISE_STILL` 플랫 합성(clean 배경 위 캐릭터 붙이기)이라 2D/평면화**. 그런데 A2(MV)는 그 플랫 합성을 **안 쓴다** — 끝프레임을 **승인된 포토리얼 첫 스틸의 gpt-image EDIT**로 파생(배경·뎁스·마킹 상속, 포즈만 이동). 즉 기각의 근본이 MV edit-파생 경로엔 **전이 안 됨**. 그 기각 doc 스스로 line 90–92에서 "끝 스틸을 첫 스틸 EDIT로 파생하면 연속성 풀림"을 발견했으나, 플랫 합성 실사감 문제에 묻혀 방법째 폐기했었다 — A2는 그 살아있던 절반을 꺼내 쓴다.
+
+**Fix(shipped 55e7eb4):** `mv_still.gen_end_frame`(단일 입력=첫 스틸의 edit)+`build_end_prompt`(도착 포즈 + **명시적 anti-flatten**: "do not flatten/cartoonify/2D paste, preserve depth"). 컷 opt-in `i2v_mode="interp"`+`end_still_prompt`, killsw `MV_I2V_INTERP`. 폐기된 Veo-lastFrame `regen_end_frame.py`는 **의도적 미사용**(다른 죽은 경로 — "비슷한 이름" 재사용 함정 경계).
+
+- **남긴 것(정직):** "interp 모션이 i2v보다 뻣뻣한가"(기각 doc 리스크 A)는 **무료로 못 가린다** — 그땐 플랫 문제로 먼저 기각돼 모션-생동감이 단독 검증된 적이 없다. 철망 1컷 유료(~$0.30) PD 검수가 유일한 GO/NO 게이트. [[no_paid_e2e_for_verification]]대로 빌드+무료검증(`_mv_interp_smoke.py`: 라우팅·킬·프롬프트·dry-run·폴백)까지만, 유료는 PD 승인 1회.
+- **메타:** [[reference_analysis_must_be_actual_media]]·§4.19의 "plausible ≠ 실제"의 사촌 — *기각도* 액면으로 받지 말고 근본을 재현/확인하라. 기각 근본이 "방법 자체"였나 "그때의 특정 구현"이었나를 가르는 게 재시도 가치의 전부.
+
 ## §4.24 C_rosterbank — 소프트 계약이 여러 파생에 *중복 가정*되면 한 곳만 땜질해도 재감염된다; 단일 로스터 소스로 게이팅하라 (2026-12-13, 캐릭터 드리프트 코드화 B①)
 
 **원칙:** "이 MV의 캐스트는 누구인가"는 lock 문구·스틸 refs·VLM 게이트 cast 세 파생이 **각자** 답하면 안 된다 — 한 번 선언한 **단일 소스(로스터)**가 모두를 게이팅해야 한다. 소프트 계약이 N곳에 복제되면, 한 곳을 고쳐도 나머지가 옛 가정을 집행해 **같은 결함이 재감염**된다(§4.16 "또 게이트"의 구조적 쌍 — 여긴 게이트가 아니라 *파생*의 중복).
