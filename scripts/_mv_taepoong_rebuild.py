@@ -317,10 +317,22 @@ def _cut_for_render(c: dict) -> dict:
     # so MV_I2V_REF_AUTO routes his cuts to ref mode (identity from taepoong_canonical). Multi-pet cuts
     # are flagged by _is_drift_prone's subject check already.
     drift_prone = "taepoong" in (c.get("subject") or "").lower()
-    return {"tag": c["tag"], "subject": c["subject"], "shot_size": c["shot_size"],
-            "camera_move": c["camera_move"], "still_prompt": still, "motion_prompt": motion,
-            "drift_prone": drift_prone, "roster": ROSTER,
-            "still": {"path": _latest_still(c["tag"])}}
+    cut = {"tag": c["tag"], "subject": c["subject"], "shot_size": c["shot_size"],
+           "camera_move": c["camera_move"], "still_prompt": still, "motion_prompt": motion,
+           "drift_prone": drift_prone, "roster": ROSTER,
+           "still": {"path": _latest_still(c["tag"])}}
+    # A2 interp opt-in: a cut declares i2v_mode="interp" + end_still_prompt (the arrival pose). The end
+    # frame (edit-derived from the first still by gen_end_frame → do_stills) is pinned as last_frame_path
+    # so render_cut's interp path animates first→last. For the structural/fence cuts where ref loses
+    # composition; i2v stays default elsewhere.
+    if c.get("i2v_mode"):
+        cut["i2v_mode"] = c["i2v_mode"]
+    if c.get("end_still_prompt"):
+        cut["end_still_prompt"] = c["end_still_prompt"]
+        lf = _latest_end_still(c["tag"])
+        if lf:
+            cut["last_frame_path"] = lf
+    return cut
 
 
 def _sel(only: str | None):
@@ -335,6 +347,13 @@ def _latest_still(tag: str) -> str:
     return str(vs[-1]) if vs else str(STILLS / f"{tag}_v01.png")
 
 
+def _latest_end_still(tag: str) -> "str | None":
+    """Latest A2 interp END frame (`<tag>_end_v##.png`, written by gen_end_frame), or None if not yet
+    generated. interp cuts animate between the first still and THIS end frame."""
+    vs = sorted(STILLS.glob(f"{tag}_end_v*.png"))
+    return str(vs[-1]) if vs else None
+
+
 def _mv_cast(subject: str):
     """Q1-gate cast SCOPED TO THIS MV's roster = Ryani + Taepoong, NEVER Leo — now just the entity-bank
     roster path (Phase B① replaced the hand roster). Kept as a thin shim so the two QC call sites read
@@ -347,19 +366,25 @@ def do_stills(only=None):
     import os
 
     from scripts.mv_render import _i2v_mode
-    from scripts.mv_still import gen_still
+    from scripts.mv_still import gen_end_frame, gen_still
     STILLS.mkdir(parents=True, exist_ok=True)
     for c in _sel(only):
         cut = _cut_for_render(c)
+        mode = _i2v_mode(cut)
         # #2 ROUGH-STILL cost lever: a cut that will be i2v-rendered in REF mode only needs a cheap
         # composition hint (identity rides taepoong_canonical/ryani_real2), so render its still at low
         # quality — skips the still-perfection token/grind cost. i2v cuts keep full quality (still = frame).
-        quality = os.getenv("MV_REF_STILL_QUALITY", "low") if _i2v_mode(cut) == "ref" else None
+        quality = os.getenv("MV_REF_STILL_QUALITY", "low") if mode == "ref" else None
         # Scarf is TEXT-ONLY: handing gen_still the full-dog scarf PHOTO as a ref duplicated Ryani, and the
         # text ("white fluffy fur-trim collar + yellow padded vest") already renders the real scarf faithfully.
         # photo_style=PHOTO_REAL swaps the default "cinematic DSLR" for a candid real-phone-photo look.
         p = gen_still(cut, STILLS, scene_setting=c["scene"], photo_style=PHOTO_REAL, quality=quality)
         print(f"still {c['tag']}: {p}" + (f"  [rough q={quality}]" if quality else ""))
+        # A2: an interp cut also needs an END frame — edit-derived from THIS first still (identity +
+        # background + depth inherited), pinned as the interp last frame.
+        if mode == "interp" and cut.get("end_still_prompt"):
+            e = gen_end_frame(cut, STILLS, p, photo_style=PHOTO_REAL)
+            print(f"  end-frame {c['tag']}: {e}")
 
 
 def do_qc_stills(only=None):

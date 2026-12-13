@@ -273,6 +273,60 @@ def gen_still(cut: dict, out_dir: Path, *, size: str = "1024x1536", style: str |
     return out
 
 
+def build_end_prompt(cut: dict, *, photo_style: str | None = None) -> str:
+    """Prompt for the A2 interp END frame — an EDIT of the APPROVED first still into its arrival pose.
+
+    Seedance `interp` pins both the first and last frame and fills the motion between (the structural
+    drift lever: ref loses the first_frame hard-pin → composition collapses; interp keeps it AND pins
+    the end state, so a fence/structural cut can't drift mid-clip). The 2026-07-01 first+last interp
+    rejection (notes/av_firstlast_frame_architecture_design.md) was rooted in FLAT COMPOSITE stills
+    (scene_ref + char-ref paste → 2D/no-depth); that root does NOT transfer here because we EDIT the
+    already-photoreal approved still, inheriting its real background + depth + markings and only moving
+    the pose (the doc's own line 90–92 working fix: derive last FROM the first still, not independently).
+    So the prompt (a) carries nothing but the arrival pose, (b) explicitly forbids re-flattening."""
+    end = (cut.get("end_still_prompt") or cut.get("last_still_prompt") or "").strip()
+    parts = [
+        "Edit this photograph into the SAME scene a moment later: identical background, identical camera "
+        "framing and distance, the SAME animal(s) with the exact same markings, colours and body size as "
+        "in this photo — only their pose/position changes.",
+        (f"NOW (the arrival moment): {end}." if end else ""),
+        "Keep it fully photorealistic with the same lighting and colour grade — do NOT flatten, do NOT "
+        "cartoonify, do NOT re-render as an illustration or a 2D paste; preserve real depth and ground contact.",
+        "EXCLUDE: no humans, no hands, no people, no text, no watermark.",
+        (photo_style or PHOTO),
+    ]
+    return " ".join(p for p in parts if p)
+
+
+def gen_end_frame(cut: dict, out_dir: Path, first_still: str, *, size: str = "1024x1536",
+                  quality: str | None = None, photo_style: str | None = None) -> Path:
+    """Generate the A2 interp END frame by EDITING the approved first still into its arrival pose.
+
+    Sole input image = the approved first still (NOT the character refs) — identity + background + depth
+    ride the photoreal still, so the end frame stays photoreal and continuous (edit-derive, not a fresh
+    composite; see build_end_prompt for why this escapes the 2026-07-01 flatness rejection). Writes
+    `<tag>_end_v##.png` (version-managed), returns the path. Requires cut['end_still_prompt'] for a
+    meaningful arrival pose; without it the edit is a near-identity (the caller should skip interp)."""
+    import base64
+
+    from openai import OpenAI
+    fp = first_still if Path(first_still).is_absolute() else str(ROOT / first_still)
+    if not Path(fp).exists():
+        raise FileNotFoundError(f"gen_end_frame: first still missing: {fp}")
+    client = OpenAI()
+    prompt = build_end_prompt(cut, photo_style=photo_style)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tag = f"{cut['tag']}_end"
+    ver = _next_version(out_dir, tag)
+    out = out_dir / f"{tag}_v{ver:02d}.png"
+    with open(fp, "rb") as fh:
+        kw = {"quality": quality} if quality else {}
+        r = client.images.edit(model="gpt-image-2", image=[fh], prompt=prompt, size=size, **kw)
+    out.write_bytes(base64.b64decode(r.data[0].b64_json))
+    log.info("end-frame OK %s (v%02d%s)", tag, ver, f" q={quality}" if quality else "")
+    return out
+
+
 def build_contact_sheet(pngs: list[Path], out: Path, *, cols: int = 3, cell: int = 420) -> Path:
     """Full-res-derived montage for PD QC (§6: identity/markings judged on full-res, tiles for layout)."""
     from PIL import Image, ImageDraw

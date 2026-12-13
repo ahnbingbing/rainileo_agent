@@ -34,6 +34,13 @@ PD 검수 → 공개. (살아있는 회귀 테스트)
 - **P1** — `motion_prompt` 정체성/장면 재서술 최소화(모션·카메라만). 검증=프롬프트 diff + negation lint.
 
 ## Phase 1 — 경계 연속성 (저비용)
+- **A2 interp 끝프레임 (SHIPPED 2026-12-13)** — 드리프트-모드 툴킷의 마지막 칸(§4.23): 철망류 *구조* 드리프트 컷은
+  ref가 first_frame 하드핀을 못 해 구도를 잃으므로, interp가 첫 스틸 유지 + 끝 상태 핀으로 메운다. `mv_still.gen_end_frame`/
+  `build_end_prompt`가 승인 첫 스틸을 gpt-image **edit**로 끝 포즈 파생(identity+배경+뎁스 상속 → 2026-07-01 플랫-합성
+  기각 근본 회피, 그 doc line 90–92 edit-파생 재사용; 폐기된 Veo용 `regen_end_frame.py`는 재사용 안 함). 컷 opt-in=
+  `i2v_mode="interp"`+`end_still_prompt` → `do_stills` 끝프레임 생성 → `render_cut` interp 경로 first→last. killsw
+  `MV_I2V_INTERP`. 무료검증 `scripts/_mv_interp_smoke.py`. ★미해결(유료 1컷만)=interp 모션이 i2v보다 뻣뻣한가(리스크 A,
+  그땐 플랫 문제로 먼저 기각돼 모션 단독검증 전무) → 철망 1컷 ~$0.30 PD 검수가 GO/NO. producer 레인 끝프레임 생성 스테이지는 이연.
 - **P2** — 연속성 컷쌍(같은 scene_id·인접)은 컷 N 스틸을 컷 N-1 i2v end-frame에서 gpt-image edit.
   `scripts/mv_still.py`. 킬스위치 `MV_BOUNDARY_ANCHOR`. (P2 우선 — 입력에서 해결)
 - **Q2** — 잔여 홀드 불연속에만 컷 경계 optical-flow 보간(ffmpeg minterpolate→아티팩트 심하면 RIFE/FILM).

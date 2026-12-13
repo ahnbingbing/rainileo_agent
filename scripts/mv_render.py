@@ -222,7 +222,11 @@ def _i2v_mode(cut: dict) -> str:
     ref_off = os.getenv("MV_I2V_REF_MODE", "1") == "0"
     explicit = (cut.get("i2v_mode") or "").lower()
     if explicit in ("ref", "interp", "i2v"):
-        return "i2v" if (explicit == "ref" and ref_off) else explicit
+        if explicit == "ref" and ref_off:
+            return "i2v"                                     # ref kill → i2v
+        if explicit == "interp" and os.getenv("MV_I2V_INTERP", "1") == "0":
+            return "i2v"                                     # interp kill (A2) → i2v
+        return explicit
     if not ref_off and os.getenv("MV_I2V_REF_AUTO", "0") == "1" and _is_drift_prone(cut):
         return "ref"
     return "i2v"
