@@ -229,8 +229,12 @@ def extract_end_frame(mp4_path: str, out_path: Path, *, frac: float = 0.97) -> P
 def gen_still(cut: dict, out_dir: Path, *, size: str = "1024x1536", style: str | None = None,
               canonical_ref: str | None = None, scene_setting: str | None = None,
               motion_anchor: str | None = None, extra_refs: "list[str] | None" = None,
-              photo_style: str | None = None) -> Path:
+              photo_style: str | None = None, quality: str | None = None) -> Path:
     """Generate one still for a cut via gpt-image-2 ref-lock. Version-managed (no overwrite).
+    `quality` = gpt-image-2 render quality ('low'|'medium'|'high'|'auto'); None → API default. Used for
+    the ROUGH-STILL cost lever (#2): a cut that will be i2v-rendered in REF mode only needs a cheap
+    composition hint (identity rides the canonical reference photos), so a 'low'-quality still skips the
+    still-perfection token/grind cost. Full-quality stays the default for i2v cuts (the still IS the frame).
     `canonical_ref` = a per-MV canonical asset reference image (the recurring car + pets at correct
     relative size). Added to the ref-lock so the CAR/wheel/pet-size are anchored by IMAGE, not just
     text — the fix for cross-shot drift (research: canonical reference per recurring entity).
@@ -268,9 +272,10 @@ def gen_still(cut: dict, out_dir: Path, *, size: str = "1024x1536", style: str |
     out = out_dir / f"{tag}_v{ver:02d}.png"
     fhs = [open(p, "rb") for p in refs]
     try:
-        r = client.images.edit(model="gpt-image-2", image=fhs, prompt=prompt, size=size)
+        kw = {"quality": quality} if quality else {}
+        r = client.images.edit(model="gpt-image-2", image=fhs, prompt=prompt, size=size, **kw)
         out.write_bytes(base64.b64decode(r.data[0].b64_json))
-        log.info("still OK %s (v%02d)", tag, ver)
+        log.info("still OK %s (v%02d%s)", tag, ver, f" q={quality}" if quality else "")
     finally:
         for f in fhs:
             f.close()

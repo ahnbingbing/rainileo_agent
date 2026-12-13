@@ -348,14 +348,22 @@ def _mv_cast(subject: str):
 
 
 def do_stills(only=None):
+    import os
+
+    from scripts.mv_render import _i2v_mode
     from scripts.mv_still import gen_still
     STILLS.mkdir(parents=True, exist_ok=True)
     for c in _sel(only):
+        cut = _cut_for_render(c)
+        # #2 ROUGH-STILL cost lever: a cut that will be i2v-rendered in REF mode only needs a cheap
+        # composition hint (identity rides taepoong_canonical/ryani_real2), so render its still at low
+        # quality — skips the still-perfection token/grind cost. i2v cuts keep full quality (still = frame).
+        quality = os.getenv("MV_REF_STILL_QUALITY", "low") if _i2v_mode(cut) == "ref" else None
         # Scarf is TEXT-ONLY: handing gen_still the full-dog scarf PHOTO as a ref duplicated Ryani, and the
         # text ("white fluffy fur-trim collar + yellow padded vest") already renders the real scarf faithfully.
         # photo_style=PHOTO_REAL swaps the default "cinematic DSLR" for a candid real-phone-photo look.
-        p = gen_still(_cut_for_render(c), STILLS, scene_setting=c["scene"], photo_style=PHOTO_REAL)
-        print(f"still {c['tag']}: {p}")
+        p = gen_still(cut, STILLS, scene_setting=c["scene"], photo_style=PHOTO_REAL, quality=quality)
+        print(f"still {c['tag']}: {p}" + (f"  [rough q={quality}]" if quality else ""))
 
 
 def do_qc_stills(only=None):

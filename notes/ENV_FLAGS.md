@@ -3,7 +3,7 @@
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. Grep this before adding a NEW flag —
 > the behaviour you want may already have a switch. Default `—` = no default / computed.
 
-**526 distinct flags.**
+**527 distinct flags.**
 
 | flag | default(s) | what it does | used in |
 |------|-----------|--------------|---------|
@@ -204,6 +204,7 @@
 | `MV_PHYSICS_MODEL` | `—` | — | agents/mv_physics_gate.py |
 | `MV_REFERENCE` | `"1"` | — | agents/mv_producer.py |
 | `MV_REF_PALETTE` | `—` | — | agents/mv_producer.py |
+| `MV_REF_STILL_QUALITY` | `"low"` | 2 ROUGH-STILL cost lever: a cut that will be i2v-rendered in REF mode only needs a cheap composition hint (identity rides taepoong_canonical/ryani_real2), so re | scripts/_mv_taepoong_rebuild.py |
 | `MV_REF_URL` | `—` | — | agents/mv_producer.py |
 | `MV_REVIEW_VLM` | `"0"` | read PROMPT TEXT; they catch a prompt that NAMES a defect but are blind to what the model DREW. This layer SEES the pixels: a grown tail, a too-thick blaze, a c | agents/mv_reviewer.py |
 | `MV_RF_GROUND` | `"1"` | — | agents/mv_producer.py |
