@@ -3582,7 +3582,8 @@ mv04 드라이브 프로토를 PD가 프레임단위로 QC하며 per-cut i2v/gpt
 
 **Fix(shipped 55e7eb4):** `mv_still.gen_end_frame`(단일 입력=첫 스틸의 edit)+`build_end_prompt`(도착 포즈 + **명시적 anti-flatten**: "do not flatten/cartoonify/2D paste, preserve depth"). 컷 opt-in `i2v_mode="interp"`+`end_still_prompt`, killsw `MV_I2V_INTERP`. 폐기된 Veo-lastFrame `regen_end_frame.py`는 **의도적 미사용**(다른 죽은 경로 — "비슷한 이름" 재사용 함정 경계).
 
-- **남긴 것(정직):** "interp 모션이 i2v보다 뻣뻣한가"(기각 doc 리스크 A)는 **무료로 못 가린다** — 그땐 플랫 문제로 먼저 기각돼 모션-생동감이 단독 검증된 적이 없다. 철망 1컷 유료(~$0.30) PD 검수가 유일한 GO/NO 게이트. [[no_paid_e2e_for_verification]]대로 빌드+무료검증(`_mv_interp_smoke.py`: 라우팅·킬·프롬프트·dry-run·폴백)까지만, 유료는 PD 승인 1회.
+- **유료 1컷 판정(2026-12-15, c04 코맞댐 — ref가 구도 잃던 그 컷):** interp는 **잘 작동**했다 — edit-파생 끝프레임이 포토리얼 유지(평면화 0, 기각 근본 미전이 확증), 철망 전 구간 온전, 진돗개 코를 메시로 내렸다 드는 **자연 모션(뻣뻣하지 않음 = 리스크 A 미발현)**, 양끝 핀으로 구도 유지(i2v 베이스라인은 끝에서 진돗개 머리가 옆으로 돌아 친밀 구도 이탈). **그러나 PD 판정 = "둘 다 괜찮은데, 기존것도 태풍이 귀가 움직여서 괜찮아"** — i2v의 네이티브 모션(귀 움직임)이 이미 충분하면 interp의 추가 끝프레임 생성 비용은 정당화 안 된다. ⇒ **결론: interp는 default로 밀 게 아니라 "i2v가 *진짜* 구조적으로 깨지는" 드문 컷 전용 예비 레버**(opt-in·기본 off·killsw `MV_I2V_INTERP`). c04는 i2v로 복귀. 레버 자체는 검증됐으니 보존(필요한 컷에 1줄로 켬).
+- **메타(레버 과적용 경계):** 레버가 "작동한다" ≠ "써야 한다". c04처럼 i2v가 이미 수용 가능한 컷에 interp를 밀면 비용만 늘고 체감 이득 0 — 레버는 default가 아픈 곳(i2v가 실제 실패하는 컷)에만. [[no_paid_e2e_for_verification]]대로 빌드+무료검증(`_mv_interp_smoke.py`)까지 하고 유료는 PD 승인 1컷으로 끝냈다($0.30+$0.01).
 - **메타:** [[reference_analysis_must_be_actual_media]]·§4.19의 "plausible ≠ 실제"의 사촌 — *기각도* 액면으로 받지 말고 근본을 재현/확인하라. 기각 근본이 "방법 자체"였나 "그때의 특정 구현"이었나를 가르는 게 재시도 가치의 전부.
 
 ## §4.24 C_rosterbank — 소프트 계약이 여러 파생에 *중복 가정*되면 한 곳만 땜질해도 재감염된다; 단일 로스터 소스로 게이팅하라 (2026-12-13, 캐릭터 드리프트 코드화 B①)

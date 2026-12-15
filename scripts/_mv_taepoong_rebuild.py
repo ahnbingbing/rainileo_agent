@@ -86,6 +86,10 @@ CUTS = [
          motion=("The Jindo pushes his black nose-tip to the mesh; the French bulldog leans in for one cool "
                  "sniff then eases back; the touched fence diamond glows a little brighter. The fence stays "
                  "whole and still between them.")),
+    # NOTE: c04 was the A2 interp paid test cut (2026-12-15). Verdict: interp renders fine (photoreal, fence
+    # held, not stiff) BUT i2v is also fine here — PD "둘 다 괜찮은데, 기존것도 태풍이 귀가 움직여서". So c04
+    # stays i2v; interp (i2v_mode="interp" + end_still_prompt) is reserved for cuts where i2v genuinely breaks
+    # structurally, not a default. The lever stays opt-in/off (MV_I2V_INTERP). See retro §4.23 추가.
     dict(tag="c05_ryani_leave", subject="ryani_taepoong", shot_size="MS", camera_move="static hold", scene=S_REAL,
          still=("The small black French bulldog has turned away and begins to walk off, cool and unbothered, "
                 "while the yellow Jindo stands on all four paws on his own side and presses his nose to the "
