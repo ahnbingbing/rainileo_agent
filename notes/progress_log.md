@@ -657,3 +657,4 @@ board 자율 executor와 CLI(Claude Code)가 함께 쓰고 읽는 단일 진행 
 - `2026-12-13 22:21` **[CLI]** A2 interp 끝프레임 shipped(55e7eb4): gen_end_frame가 승인 첫 스틸 gpt-image edit로 끝포즈 파생(2026-07-01 플랫합성 기각 근본 회피), render_cut interp 경로 first→last 핀. killsw MV_I2V_INTERP. 무료검증 _mv_interp_smoke. 유료 뻣뻣-모션 1컷 검수=PD 게이트. 회고 §4.23추가.
 - `2026-12-15 16:58` **[CLI]** A2 interp 유료 1컷 판정(c04): 렌더 정상·포토리얼·철망held·뻣뻣X·구도유지(i2v는 끝에 진돗개 머리 돌아감). 허나 PD 둘다 괜찮(i2v 귀 움직임 충분)→interp는 i2v가 진짜 깨지는 컷 전용 예비레버로 보존(opt-in·off·MV_I2V_INTERP), c04=i2v 복귀. 회고 §4.23추가 판정반영.
 - `2026-12-15 17:01` **[CLI]** step1 완료(~$0.01): gpt-image-2 quality=low 수용 확인, ref컷 러프스틸 구도·정체성 선명해 충분 → #2 러프스틸 레버 end-to-end 성립. 회고 §4.23 잔여→확인됨.
+- `2026-12-15 17:20` **[CLI]** MV i2v 드리프트 검수 게이트 default-ON 분리(9eb4673): VLM 전부 MV_REVIEW_VLM=0 뒤라 모션 drift 자동캐치 0·PD만 눈이었음→i2v 모션레이어 기본ON(MV_REVIEW_I2V, 렌더클립 샘플=최악클래스 싸게), per-still은 opt-in 유지. 비용 bounded(MV당~1패스). 회고 §4.25=빌드됐지만 기본OFF 체커=체커없음. PD 철학 평소i2v레이어만.
