@@ -3,7 +3,7 @@
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. Grep this before adding a NEW flag —
 > the behaviour you want may already have a switch. Default `—` = no default / computed.
 
-**529 distinct flags.**
+**530 distinct flags.**
 
 | flag | default(s) | what it does | used in |
 |------|-----------|--------------|---------|
@@ -44,6 +44,7 @@
 | `AV_REF_VIDEO` | `"1"` | PD 2026-08-13: the R2V (reference_video from a Drive URL) makes each ref Seedance call very heavy and it HUNG mid-episode (8/13 catwheel stuck on cut3's R2V cal | agents/cameraman.py |
 | `AV_ROLESWAP_GATE` | `"1"` | PD 2026-08-31: forbid the recurring role/routine-SWAP premise (AV only). PD: "왜 자꾸 역할 바꾸기를 하냐 — 그만, 못하게 해." The content-dedup gate below can't see it (swap epis | agents/producer.py |
 | `AV_SCENE_LOCK` | `"auto"` | and for multi-location DON'T build the single scene-grounded ref at all; each cut renders its OWN space from its own regen_prompt (character fidelity then rides | agents/cameraman.py |
+| `AV_SCENE_REF_PROMOTE` | `"1"` | — | agents/cameraman.py |
 | `AV_WINK_FRESH_STILL` | `"1"` | Re-seeding it from a separately generated char-ref still is exactly what drifted the old standalone wink into idealized/chubby pets in a hallucinated garden. Fo | agents/cameraman.py |
 | `BANDIT_LAG_MARGIN` | `"0.08"` | laggard() thresholds — the mirror of stable: an arm is a clear LOSER when its P(best) ≤ THETA_LAG, it has ≥ N_LAG observations, AND its mean reward sits ≥ LAG_M | agents/bandit.py |
 | `BANDIT_LAG_MIN_N` | `"6"` | laggard() thresholds — the mirror of stable: an arm is a clear LOSER when its P(best) ≤ THETA_LAG, it has ≥ N_LAG observations, AND its mean reward sits ≥ LAG_M | agents/bandit.py |

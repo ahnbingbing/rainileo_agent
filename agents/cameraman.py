@@ -570,6 +570,46 @@ def _scene_ref_is_clean(path: Path) -> bool:
     return clean
 
 
+def _promote_scene_ref(set_anchor: str | None, src_png: Path) -> Path | None:
+    """Promote a freshly-generated fallback empty-room into the SHARED canonical library, so every later
+    render of this set reuses it instead of generating a NEW (drifting) room.
+
+    This closes the §4.13 leak: a named set whose set_anchor had no library canonical regenerated a fresh
+    empty room per render (into the ephemeral work_dir) → the bench/fireplace/window drifted cut-to-cut
+    and episode-to-episode ("집이 매번 미묘하게 달라짐"). set_anchor threading was already fixed (producer
+    `_backfill_av_set_anchor`, 07-11); the MISSING half was promoting the one-shot fallback to the
+    canonical so it's reused, not re-generated. Writes to assets/scene_refs/<set>.png + data/set_library
+    .json — both RUNTIME artifacts (data/ is gitignored, scene_refs untracked), so the VM maintains its
+    own persistent set library with no deploy git-pull conflict. Clean-checked (never promote a room with
+    a live animal — that would bleed into every cut). Kill-switch AV_SCENE_REF_PROMOTE=0."""
+    if os.getenv("AV_SCENE_REF_PROMOTE", "1") == "0":
+        return None
+    if not set_anchor or not src_png.exists() or src_png.stat().st_size < 10_000:
+        return None
+    if not _scene_ref_is_clean(src_png):
+        log.warning("scene_ref fallback for %s is not a clean empty room — NOT promoting to canonical", set_anchor)
+        return None
+    import re as _re
+    safe = _re.sub(r"[^A-Za-z0-9_-]+", "_", set_anchor).strip("_") or "set"
+    canon = ROOT / "assets" / "scene_refs" / f"{safe}.png"
+    try:
+        canon.parent.mkdir(parents=True, exist_ok=True)
+        canon.write_bytes(src_png.read_bytes())
+        lib_path = ROOT / "data" / "set_library.json"
+        lib = json.loads(lib_path.read_text(encoding="utf-8")) if lib_path.exists() else {}
+        entry = lib.get(set_anchor) or {}
+        entry["scene_ref"] = f"assets/scene_refs/{safe}.png"
+        entry["promoted"] = True   # provenance: canonical came from a render-time fallback, not build_scene_refs
+        lib[set_anchor] = entry
+        lib_path.write_text(json.dumps(lib, ensure_ascii=False, indent=2), encoding="utf-8")
+        log.info("scene_ref PROMOTED to canonical: %s → %s (reused by every later render of this set)",
+                 set_anchor, canon.name)
+        return canon
+    except Exception as e:  # noqa: BLE001
+        log.warning("scene_ref promote failed for %s: %s", set_anchor, e)
+        return None
+
+
 def _resolve_scene_ref(set_anchor: str | None, set_description: str,
                        fallback_out_path: Path,
                        dry_run: bool = False) -> Path | None:
@@ -668,7 +708,11 @@ def _resolve_scene_ref(set_anchor: str | None, set_description: str,
             pass
         log.info("scene_ref fallback generated (%d KB) → %s",
                  len(png_bytes) // 1024, fallback_out_path.name)
-        return fallback_out_path
+        # Promote this one-shot fallback to the shared canonical so the NEXT render of this named set
+        # reuses it (step 1) instead of generating yet another drifting room (§4.13 fix). Anonymous sets
+        # (set_anchor=None, the _generate_scene_ref shim) are not promoted.
+        promoted = _promote_scene_ref(set_anchor, fallback_out_path)
+        return promoted or fallback_out_path
     except Exception as e:
         log.warning("scene_ref fallback generation failed: %s", e)
         return None
