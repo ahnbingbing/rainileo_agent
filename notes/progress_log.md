@@ -656,3 +656,4 @@ board 자율 executor와 CLI(Claude Code)가 함께 쓰고 읽는 단일 진행 
 - `2026-12-13 21:46` **[CLI]** B① MV 엔티티뱅크 shipped(fad455a): per-MV ROSTER 단일소스가 lock·refs·cast 파생 게이팅, solo-summon 드리프트 클래스 결정론 차단. 바이트동일 회귀pin, killsw MV_ENTITY_BANK. 회고 §4.24.
 - `2026-12-13 22:21` **[CLI]** A2 interp 끝프레임 shipped(55e7eb4): gen_end_frame가 승인 첫 스틸 gpt-image edit로 끝포즈 파생(2026-07-01 플랫합성 기각 근본 회피), render_cut interp 경로 first→last 핀. killsw MV_I2V_INTERP. 무료검증 _mv_interp_smoke. 유료 뻣뻣-모션 1컷 검수=PD 게이트. 회고 §4.23추가.
 - `2026-12-15 16:58` **[CLI]** A2 interp 유료 1컷 판정(c04): 렌더 정상·포토리얼·철망held·뻣뻣X·구도유지(i2v는 끝에 진돗개 머리 돌아감). 허나 PD 둘다 괜찮(i2v 귀 움직임 충분)→interp는 i2v가 진짜 깨지는 컷 전용 예비레버로 보존(opt-in·off·MV_I2V_INTERP), c04=i2v 복귀. 회고 §4.23추가 판정반영.
+- `2026-12-15 17:01` **[CLI]** step1 완료(~$0.01): gpt-image-2 quality=low 수용 확인, ref컷 러프스틸 구도·정체성 선명해 충분 → #2 러프스틸 레버 end-to-end 성립. 회고 §4.23 잔여→확인됨.
