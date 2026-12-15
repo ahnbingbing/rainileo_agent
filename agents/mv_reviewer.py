@@ -56,23 +56,28 @@ def review(m: dict, *, past_themes: list[str] | None = None) -> dict:
     if _on("FRESHNESS"):
         P.check_concept_freshness(m, past_themes, report)
 
-    # Optional VLM layer (OFF by default — adds a paid call per still). The deterministic checks above
-    # read PROMPT TEXT; they catch a prompt that NAMES a defect but are blind to what the model DREW.
-    # This layer SEES the pixels: a grown tail, a too-thick blaze, a chunky non-slender face, a CGI
-    # look, a foreign animal, or the recurring prop/set drifting from the canonical (the arXiv
-    # star-shaped verify step). Enable with MV_REVIEW_VLM=1; implemented in agents/mv_physics_gate.
-    if _on("VLM") and os.getenv("MV_REVIEW_VLM", "0") == "1":
-        try:
-            _vlm_still_checks(m, report)
-        except Exception as e:  # noqa: BLE001
-            log.warning("mv_reviewer VLM layer failed (non-fatal): %s", e)
-        # i2v motion-drift layer — the still layer sees the approved first frame only; this samples the
-        # RENDERED clip (the conjured-cat / torn-fence class that ended the 2026-12-05 session). Its own
-        # kill-switch MV_PHYSICS_GATE_I2V lets it be disabled without turning off the still layer.
+    # The deterministic checks above read PROMPT TEXT — they catch a prompt that NAMES a defect but are
+    # blind to what the model actually DREW. Two VLM layers SEE the pixels, split by cost/philosophy
+    # (PD 2026-12-15: "평소엔 i2v 모션 레이어만, 심한 컷만 무겁게"):
+    #
+    # (a) i2v motion-drift layer — DEFAULT ON. Samples the RENDERED clip for the worst motion-drift class
+    #     (a conjured animal, a torn fence — the 2026-12-05 session), which the still layer (approved first
+    #     frame only) cannot see. This is the auto-catch for drift=#1 so PD is not the only eye. Review-level
+    #     kill MV_REVIEW_I2V=0; the deeper MV_PHYSICS_GATE_I2V=0 (inside gate_i2v) also disables it. Cost is
+    #     a few frames × a cheap vision call per rendered cut (MV_I2V_QC_FRAMES, default 4).
+    if _on("I2V"):
         try:
             _vlm_i2v_checks(m, report)
         except Exception as e:  # noqa: BLE001
             log.warning("mv_reviewer i2v VLM layer failed (non-fatal): %s", e)
+    # (b) per-still pixel layer — OPT-IN (MV_REVIEW_VLM=1). Reads EVERY still (grown tail, too-thick blaze,
+    #     CGI look, foreign animal, canonical prop/set drift — the arXiv star-shaped verify step). Heavier
+    #     (one call per still), so reserved for when the still-level pixel check is explicitly wanted.
+    if _on("VLM") and os.getenv("MV_REVIEW_VLM", "0") == "1":
+        try:
+            _vlm_still_checks(m, report)
+        except Exception as e:  # noqa: BLE001
+            log.warning("mv_reviewer VLM still layer failed (non-fatal): %s", e)
 
     report["최종_결정"] = report["판정"]
     n = len(report["issues"])

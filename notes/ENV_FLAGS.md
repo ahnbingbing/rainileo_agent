@@ -208,7 +208,7 @@
 | `MV_REF_PALETTE` | `—` | — | agents/mv_producer.py |
 | `MV_REF_STILL_QUALITY` | `"low"` | 2 ROUGH-STILL cost lever: a cut that will be i2v-rendered in REF mode only needs a cheap composition hint (identity rides taepoong_canonical/ryani_real2), so re | scripts/_mv_taepoong_rebuild.py |
 | `MV_REF_URL` | `—` | — | agents/mv_producer.py |
-| `MV_REVIEW_VLM` | `"0"` | read PROMPT TEXT; they catch a prompt that NAMES a defect but are blind to what the model DREW. This layer SEES the pixels: a grown tail, a too-thick blaze, a c | agents/mv_reviewer.py |
+| `MV_REVIEW_VLM` | `"0"` | (b) per-still pixel layer — OPT-IN (MV_REVIEW_VLM=1). Reads EVERY still (grown tail, too-thick blaze, CGI look, foreign animal, canonical prop/set drift — the a | agents/mv_reviewer.py |
 | `MV_RF_GROUND` | `"1"` | — | agents/mv_producer.py |
 | `MV_SCENE_SETTING` | `"1"` | — | scripts/mv_still.py |
 | `MV_SEEDANCE_FAST` | `"1"` | AV cuts → Seedance FAST i2v from their approved stills (scripts/mv_render, brillion pattern). | agents/mv_producer.py |
