@@ -149,7 +149,7 @@ def cast_and_checks_for(cut: dict) -> "tuple[str | None, list | None]":
     MV_ENTITY_BANK=0 forces the channel path for an emergency rollback."""
     from agents import mv_entities as E
     roster = cut.get("roster")
-    if not roster or not E._bank_on() or E.normalize_roster(roster) == E.DEFAULT_ROSTER:
+    if not roster or E.is_default_roster(roster):   # order-independent (a derived roster may be ryani-first)
         return _channel_cast_and_checks(cut)
     return E.cast_and_checks(cut.get("subject"), roster)
 

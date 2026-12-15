@@ -437,6 +437,7 @@ def main() -> int:
     done = []
     for c in todo:
         try:
+            c.setdefault("roster", m.get("roster"))   # B①: manifest roster → cut (refs roster-aware)
             p = gen_still(c, out_dir, style=style, canonical_ref=canonical_ref,
                           scene_setting=scene_by_id.get(c.get("scene_id")))
             print("OK", p.name)

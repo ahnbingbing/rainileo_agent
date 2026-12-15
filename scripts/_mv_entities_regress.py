@@ -90,6 +90,23 @@ for probe in ("both", None, "ryani", "ryani_taepoong"):
 # B3. named off-roster 'leo' on the Taepoong roster is dropped (never summoned)
 check("resolve('leo', taepoong-roster) drops off-roster", set(E.resolve("leo", TAE_ROSTER)), {"ryani", "taepoong"})
 
+# ── C. producer-lane roster emit (roster_from_subjects + is_default_roster) ───────────────────
+check("roster_from_subjects(all 'both') → default", set(E.roster_from_subjects(["both", "both"])), {"leo", "ryani"})
+check("roster_from_subjects(ryani/leo/both) → channel set", set(E.roster_from_subjects(["ryani", "leo", "both"])), {"leo", "ryani"})
+check("roster_from_subjects(taepoong cuts) excludes leo", set(E.roster_from_subjects(["taepoong", "ryani", "ryani_taepoong"])), {"ryani", "taepoong"})
+check("roster_from_subjects(leo-only) → solo", set(E.roster_from_subjects(["leo", "leo"])), {"leo"})
+# is_default_roster is ORDER-INDEPENDENT (a derived roster is often ryani-first)
+check("is_default_roster(['ryani','leo']) True", E.is_default_roster(["ryani", "leo"]), True)
+check("is_default_roster(None) True", E.is_default_roster(None), True)
+check("is_default_roster(['ryani','taepoong']) False", E.is_default_roster(["ryani", "taepoong"]), False)
+check("is_default_roster(['leo']) False", E.is_default_roster(["leo"]), False)
+# ★the regression that motivated is_default_roster: a derived ryani-first roster must STILL take the
+# channel cast path (byte-identical), not the non-default path
+for subj in ["ryani", "leo", "both", "ryani_leo"]:
+    check(f"cast(derived ['ryani','leo'] roster, {subj!r}) == channel",
+          G.cast_and_checks_for({"subject": subj, "roster": ["ryani", "leo"]}),
+          G._channel_cast_and_checks({"subject": subj}))
+
 # ── report ───────────────────────────────────────────────────────────────────────────────────
 if fails:
     print(f"\n❌ {len(fails)} MISMATCH:\n")

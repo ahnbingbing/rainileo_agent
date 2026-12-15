@@ -292,6 +292,7 @@ def render_manifest(m: dict, *, only: set | None = None, progress_cb=None, fast:
             continue
         if not only and not cut_needs_render(c):
             continue  # up-to-date render exists
+        c.setdefault("roster", m.get("roster"))   # B①: manifest roster → cut (lock/refs roster-aware)
         if progress_cb:
             progress_cb(f":clapper: [render] Seedance i2v {c['tag']} ({c.get('subject')})")
         # Resilient per-cut: Seedance FAST fails transiently (API/network). Retry a few times and,

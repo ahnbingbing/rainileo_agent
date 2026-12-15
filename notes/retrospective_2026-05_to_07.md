@@ -3592,7 +3592,14 @@ mv04 드라이브 프로토를 PD가 프레임단위로 QC하며 per-cut i2v/gpt
 
 **근본(증상→뿌리):** 게스트 MV(태풍이, Leo 없음)의 솔로/모호 컷이 **엉뚱한 동물(Leo/고양이)을 소환**. `mv_render._lock`·`mv_still._refs_and_identity`·`mv_physics_gate.cast_and_checks_for`가 전부 **채널 기본 Ryani+Leo를 독립적으로 가정**했고, 드라이버는 **게이트만** 손 `_mv_cast`로 땜질 → lock·refs는 여전히 채널 기본을 읽는 **재감염면**. 6508348의 "solo-WS 락버그"(솔로컷에 pair 락이 딴 동물 호명)가 바로 이 클래스였고, case-by-case 땜질이라 일반화가 안 됐다(§4.11 "레인이 반복 요구하면 생성기가 아니라 체커/소스가 빠진 것"의 cast판).
 
-**Fix(단일 소스):** `agents/mv_entities.py` — MV가 `ROSTER`(캐릭터 키 하드 allowlist, 기본=채널 펫)를 선언하면 모든 파생이 그걸 읽는다. 모호(`both`/None)=로스터로 전개(Leo가 로스터에 없으면 등장 불가), 로스터 밖 명시 캐릭터=경고+드롭(조용한 소환 금지). 세 소비처는 위임으로 전환, 드라이버의 23줄 `_mv_cast`→`ROSTER=("ryani","taepoong")` 1줄. 매니페스트 경로(gate_i2v/gate_stills/mv_reviewer)도 `m["roster"]`를 컷에 전파(미래 producer 게스트-MV). killsw `MV_ENTITY_BANK`.
+**Fix(단일 소스):** `agents/mv_entities.py` — MV가 `ROSTER`(캐릭터 키 하드 allowlist, 기본=채널 펫)를 선언하면 모든 파생이 그걸 읽는다. 모호(`both`/None)=로스터로 전개(Leo가 로스터에 없으면 등장 불가), 로스터 밖 명시 캐릭터=경고+드롭(조용한 소환 금지). 세 소비처는 위임으로 전환, 드라이버의 23줄 `_mv_cast`→`ROSTER=("ryani","taepoong")` 1줄. killsw `MV_ENTITY_BANK`.
+
+**producer-레인 emit(2026-12-15 완료):** 손 드라이버뿐 아니라 producer MV도 B①을 쓰게 — `stage_director`가
+`roster_from_subjects(cut subjects)`로 `m["roster"]`를 **자기구성**(cut이 실제로 호명한 캐릭터의 합집합;
+항상 subject의 superset라 drop 0, both-펫 MV는 채널 기본, 게스트/솔로 컷은 없는 펫 자동 배제). 5개 전파점
+(gate_i2v·gate_stills·mv_reviewer·render_manifest·mv_still CLI)이 `m["roster"]`→cut `setdefault`. ★순서 함정
+=파생 roster가 `('ryani','leo')` 순서면 `cast_and_checks_for`의 `==DEFAULT_ROSTER`(leo-first)가 False→채널 경로
+이탈→**집합 비교 `is_default_roster`**로 고쳐 both-펫 MV 바이트 동일 유지. 회귀 pin 확장. 커밋 fad455a→(이번).
 
 - **① 바이트 동일은 "상수 복제"가 아니라 "상수 참조 + 회귀 pin"으로 보장한다.** per-캐릭터 디테일(문구·마킹·ref 경로)을 옮기지 않고 기존 상수를 lazy 참조 → 기본 로스터 산출이 구조적으로 동일. consumers 건드리기 *전에* `scripts/_mv_entities_regress.py`로 "mv_entities vs 레거시 함수" 8×7 lock+refs+cast 전수 비교해 동일 증명 → 그 다음 위임(이미 동일 증명된 것으로 교체라 리스크 0). "리팩터는 레거시 스냅샷을 pin하고 교체"가 안전 순서.
 - **② allowlist의 엄격함은 "선언 여부"로 켠다.** 로스터 미선언(기본값)은 레거시처럼 관대(명시 캐릭터 honor)하고, **명시 선언했을 때만** 하드 allowlist(off-roster 드롭). 그래야 기존 MV·미선언 게스트컷이 조용히 안 죽으면서, 선언이 곧 "엄격 계약 옵트인"이 된다.

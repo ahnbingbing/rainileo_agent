@@ -95,6 +95,31 @@ def resolve(subject, roster=None) -> list:
     return [k for k in keys if k in rost] or list(rost)
 
 
+def is_default_roster(roster) -> bool:
+    """True iff `roster` is (a permutation of) the channel default — ORDER-INDEPENDENT. The gate uses
+    this to decide the channel cast path, so a derived roster like ('ryani','leo') must read as default
+    just like ('leo','ryani'); a plain tuple `==` would miss the permutation and wrongly take the
+    non-default path. MV_ENTITY_BANK=0 → always default (channel) for an emergency rollback."""
+    if not _bank_on():
+        return True
+    return set(normalize_roster(roster)) == set(DEFAULT_ROSTER)
+
+
+def roster_from_subjects(subjects) -> tuple:
+    """Derive an MV roster = the union of the named characters across its cut subjects (ambiguous
+    'both'/None contribute nothing). Empty → channel default. Self-constructing: the result is always a
+    SUPERSET of what the cuts name (so it never drops a legit subject), yet a guest/solo concept whose
+    cuts name the guest (or only one pet) yields a roster that correctly excludes the absent channel pet
+    — cuts of ryani + taepoong (never leo) → ('ryani','taepoong'), so an ambiguous 'both' can't summon
+    Leo. Normal both-pets MVs (subjects ryani/leo/both) → the channel default."""
+    keys: list[str] = []
+    for s in (subjects or []):
+        for k in (_subject_keys(s) or []):
+            if k not in keys:
+                keys.append(k)
+    return normalize_roster(keys) if keys else DEFAULT_ROSTER
+
+
 def canonical_subject(subject, roster=None) -> str:
     """Resolved keys → the subject TOKEN the legacy per-subject dispatch understands. Byte-identical for
     the default roster + standard subjects; pairs use the established order/spelling."""

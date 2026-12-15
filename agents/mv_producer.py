@@ -138,6 +138,7 @@ def new_manifest(slug: str, *, theme: str | None = None, genre_lane: str | None 
         "edit_template": {},           # main-ref editing grammar (shot-size mix / change rhythm / cadence)
         "scenes": [],                  # [{scene_id, setting}] location/time blocks (Director, stage 4)
         "wardrobe_lock": {},           # {ryani, leo} canonical per-concept (§8.12)
+        "roster": None,                # cast allowlist (mv_entities); None=channel default, derived at director
         "cuts": [],                    # see _new_cut()
         "title": {},                   # {png, text, style, credit}
         "song_bumper_overlap": None,   # bumper_overlap_fade seconds for make_mv (§5)
@@ -606,6 +607,13 @@ def stage_director(m: dict, progress_cb: ProgressCb, dry_run: bool) -> dict:
         lyric=c.get("lyric"), action=c.get("action"), setting=c.get("setting"),
         still_prompt=c.get("still_prompt"),
     ) for i, c in enumerate(cuts)]
+    # Roster (B① producer-lane emit) = the union of characters the cuts actually name (mv_entities) — a
+    # self-describing cast allowlist so the roster-aware gate/render paths hold for producer MVs too. A
+    # both-pets MV yields the channel default (byte-identical, is_default_roster order-independent); a
+    # guest/solo concept whose cuts name the guest or one pet yields a roster that can't summon the absent
+    # pet (ambiguous 'both'→the roster pair). Kill-switch MV_ENTITY_BANK (normalize ignores it when off).
+    from agents.mv_entities import roster_from_subjects
+    m["roster"] = list(roster_from_subjects(c.get("subject") for c in m["cuts"]))
     n_rf = sum(1 for c in m["cuts"] if c.get("cut_type") == "rf")
     if progress_cb:
         progress_cb(f":white_check_mark: [director] {len(m['cuts'])}컷 (RF {n_rf} / AV {len(m['cuts'])-n_rf})")
