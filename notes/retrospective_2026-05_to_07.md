@@ -1331,6 +1331,18 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   (배치 로그 앞부분)에 있지 종착 Errno에 있지 않다. 증상(비용·FD)을 캡하는 건 출혈은 멈추지만 근본이 아니다 —
   PD가 두 번 "그게 근본이 아니잖아"로 교정해야 했다.** 이건 또 하나의 lockstep 깨짐(체커가 생성기 못 만드는 걸
   집행, cf [[giri_title_defect_class]] 계열)·생성기 안 가르치고 게이트만 켜면 무한 churn.
+  **★연장(12/20, 비싼 날의 grind 해부): 스파이크-데이 비용의 재제안 폭증은 한 게이트의 루프가 아니라 *창작-얽힌
+  반려 게이트들의 CASCADE*다** — cron.launch.log 전수에서 재탕(최다) > Giri > reuse > 구간중복 > 사건없음 > 시점 >
+  구조(시대혼합) 순으로, 각 반려가 ~176K singlepass를 *통째* 재귀 재호출하고 게이트들이 연쇄(재탕 고치면 테마쿨다운,
+  그다음 재료…)로 슬롯 5개에 곱해진다. 지배적 원인 재탕의 근본은 상류였다: `_exclude_block`이 avoid-list를 advisory로
+  주입하면서 **"오늘 배치"로만 프레이밍**했는데, launch는 실제로 그 세트를 *최근 제작·공개 회차 80개*로 seed하고
+  게이트는 그 전부에 대해 반려한다 → Writer가 최근-공개 항목을 과소평가해 재탕 → 사후 반려 → 재생성. Fix(상류 steering,
+  저위험)=`_exclude_block`에 **진짜 범위(siblings+최근 제작/공개)와 결과(자동 반려→전체 재작성)를 명시**하고 겹침 단위를
+  '클립 아닌 이야기'로 정의 → Writer가 처음부터 덜 재탕. 게이트는 불변(dedup 안전망 보존), 발동 *빈도*만 감소. commit
+  6a4f31e. ★이게 가능해진 전제=[[D_cachekeybust]]의 캐시 2-breakpoint fix가 슬롯 내 재제안 input을 ~85% 싸게 만들어
+  **grind의 비용을 먼저 무력화**했다는 것 — 그래서 남은 레버는 "게이트를 약화(품질 리스크)"가 아니라 "횟수를 상류에서
+  줄임". ★교훈=lockstep은 "체커가 생성기를 가르치는가"다 — 재탕 게이트가 반려만 하고 생성기엔 좁은 범위로 거짓말하면
+  churn이 영원하다(생성기-쪽 steering을 체커의 진짜 범위·결과와 일치시켜라). cf [[D_cachekeybust]]·[[never_say_fresh_material_shortage]].
 - **C19. 선택은 게이트가 무엇을 버릴지 알아야 한다 — 원시 길이로 고르면 렌더가 gutting한다(7/30, C16 연장)** —
   7/30 18:00·21:00 RF가 self-heal 6라운드 다 쓰고 빈 슬롯. self-heal LLM 진단은 또 환각(없는 파일
   `real_footage_storyteller.py`/`vlm_tagger.py` 지목 — C16 가드가 low_confidence로 잡음). 배치 로그 원문이
@@ -2133,7 +2145,10 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   `RF_CACHE_MODEL`=claude-sonnet-4-6)로 → 5분 TTL 안의 재제안이 풀을 `cache_read`(~90% off)로 읽는다.
   Anthropic 실패 시 기존 cascade로 폴백, `RF_PROMPT_CACHE=0` revert. 라이브 검증: 실제 재제안이
   cache_write 127K $0.50 → **cache_read 127K $0.07(86%↓)**, 풀 바이트 동일이라 완벽 히트. 경제=churn 슬롯
-  (문제의 그 슬롯)은 40-67%↓, 저-churn 슬롯만 Sonnet write 프리미엄으로 near-break-even(원래 싼 슬롯). ★교훈
+  (문제의 그 슬롯)은 40-67%↓, 저-churn 슬롯만 Sonnet write 프리미엄으로 near-break-even(원래 싼 슬롯).
+  **★정정([[D_cachekeybust]]가 뒤집음, 12/20): 이 "완벽 히트"는 풀을 억지로 동일하게 재전송한 인위 검증이었다 —
+  프로덕션은 슬롯마다·재시도마다 풀이 달라 `system+user` 한 블록 키가 매번 바뀌었고, 원장 적중률은 0-7%였다.
+  즉 거의 모든 콜이 +25% cache_write만 물고 read 0 → 캐시가 net-NEGATIVE였다. 아래 D_cachekeybust 참조.** ★교훈
   3겹: ①표면 아닌 원장이 비용의 진실(측정 먼저) ②콜 수 아닌 토큰 크기로 귀속 ③비싼 load-bearing 프롬프트는
   트림 아니라 재전송 캐싱. cf. [[D_writertrunc]]·D_openaicost·§4.4 RF 소재 게이트.
 - **D_streamguard. 작동하는 폴백이 죽은 주력을 가린다 — 우리가 만든 캐시는 몇 달 동안 한 번도 안 돌았다(9/10)** —
@@ -2156,6 +2171,22 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   ③**"한 번 검증했다"는 프로덕션에서 유지되지 않는다** — [[D_rfcache]]의 9/5 라이브 검증은 작은 프롬프트였고, SDK 업그레이드
   (0.103→0.116)가 클라이언트 가드를 조용히 조였으며 max_tokens/프롬프트가 프로덕션에서 임계를 넘자 무너졌다. 라이브
   경로는 실제 스케일·실제 SDK로 재검증하라. cf. [[D_rfcache]]·[[D_writertrunc]]·D18(진단 실패).
+- **D_cachekeybust. 키가 안 정해지는 캐시는 無가 아니라 –다 — cache_write는 +25%라, 깨진 캐시 키는 노-캐시보다 비싸다(12/20)** —
+  PD "요즘 새벽 배치에 돈을 더 쓴다, 자동충전이 2번씩". [[D_rfcache]]→[[D_streamguard]]로 이어진 RF 프롬프트-캐시 사가의 3번째 층이다.
+  스트리밍 가드를 고쳐 Anthropic이 *실제로* 돌기 시작한 뒤에도, VM 원장의 `cache_read`/`cache_write` 메타를 까보니 **적중률 0-7%**
+  (1분 내 연속 콜도 전부 174K `cache_write`, `cache_read`=0). 근본=`call_text_cached`에 **`system + user` 통째를 단일 캐시
+  블록**으로 넘긴 것 — `user`가 슬롯마다 다른 풀(available_videos·outings)과 재시도마다 자라는 exclude_concepts를 실어 **캐시 키가
+  매 콜 달라졌다.** 캐시 READ(0.1×)는 한 번도 못 받고 매 콜이 WRITE(1.25×)만 물어, 이 경로는 노-캐시(1.0×)보다 **~20% 더 비쌌다** —
+  "~90% 절감" 기능이 되레 가산세였다. **원인은 base-cost 회귀가 아니라 grind가 터지는 *날의 빈도*였고**(바닥은 12-06/07 이후
+  $9/일·16콜 그대로, 비싼 날만 37-41콜·$23), 자동충전 2번은 그 실지출의 정상 top-up이지 빌링 글리치가 아니었다. Fix 2단: **①즉시**
+  `RF_PROMPT_CACHE` 기본 off(순손해 캐시는 끄는 게 맞다) **②근본** 캐시 브레이크포인트를 2개로(프롬프트 내용·순서 불변): 정적
+  템플릿(~22K, 모든 슬롯 공통)을 `cache_prefix`로 떼어 **batch 전체 read**, 전체 system+user는 2번째 breakpoint로 **한 슬롯 재시도 간
+  read**, exclude+feedback만 un-cached `user`. `RF_CACHE_TTL`(기본 5m, 1h opt-in=extended-cache beta)로 render/review 갭 재시도도 커버.
+  commit 22e7594(#1)·2304f81(#2). ★교훈 3겹: ①**캐시의 "히트"는 설계 의도가 아니라 원장 메타(`cache_read` vs `cache_write`)로
+  측정한다** — [[D_rfcache]]의 "완벽 히트"는 인위 검증이었고 프로덕션 워크로드(슬롯·재시도마다 변하는 풀)를 반영 못 했다 ②**캐시
+  WRITE는 공짜가 아니다(+25%)** — 키가 실제로 안정적이지 않으면 캐싱은 노-캐시보다 나쁘다; 안정 prefix(진짜 공통 부분)만 떼어
+  캐시하라 ③"비용이 올랐다"의 진실도 원장이 답한다 — base 콜당 단가가 아니라 콜 *수*(grind 빈도)였다. cf. [[D_rfcache]]·
+  [[D_streamguard]]·§4.4 C_rfproposecost·[[rf_selfheal_propose_cost]].
 - **D_modelredirect. 업스트림 모델 리다이렉트는 에러 없는 다운그레이드다 — 모델 id를 명시 핀으로, 한 곳에(11/3)** —
   AI Studio가 `gemini-2.5-pro`를 2026-12-01부터 Flash로 **리다이렉트**한다. 호출은 계속 성공하므로 어떤 로그·게이트도 안
   울리는데, 캡션 VLM은 바로 그 Flash 약점(가려진 작은 레오 미검출·레오↔랴니 오독) 때문에 Pro로 올려둔 자리였다 — 리다이렉트가
