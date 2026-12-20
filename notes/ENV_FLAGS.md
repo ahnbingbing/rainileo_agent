@@ -461,12 +461,12 @@
 | `SKIP_VALIDATOR_RETRY` | `"0"` | — | agents/writer_director.py |
 | `SLACK_APP_TOKEN` | `—` | — | scripts/slack_listener.py |
 | `SLACK_BOARD_CHANNEL` | `—` | — | scripts/process_board_escalations.py |
-| `SLACK_BOT_TOKEN` | `""` / `—` | Slack wiring (PD 2026-06-10): post to the workroom + open per-slot threads, exactly like launch.main — without this the self-heal run was stdout-only and nothin | agents/board_progress.py, agents/launch.py, agents/launch_selfheal.py +9 |
+| `SLACK_BOT_TOKEN` | `""` / `—` | Slack wiring (PD 2026-06-10): post to the workroom + open per-slot threads, exactly like launch.main — without this the self-heal run was stdout-only and nothin | agents/board_progress.py, agents/launch.py, agents/launch_selfheal.py +10 |
 | `SLACK_GCS_MIRROR` | `"1"` | (a DB row with no retrievable bytes): the VM's GCS-first fetch found nothing, pre-batch VLM tagging reported "0 tagged / GCS both missing", and the clip was unu | scripts/slack_sync.py |
 | `SLACK_GRANDMOMPAPA_CHANNEL` | `"C0BASN221UL"` | — | scripts/_backfill_grandma_photo_refs.py, scripts/_remap_grandma_desc.py, scripts/grandmompapa_nudge.py |
 | `SLACK_PD_USER_ID` | `"U0B166M9C9F"` | PD 2026-07-23 the counter resets at each render_card, so this bounds one episode's runaway, not the whole process. The 25-min timeout + single-flight lock still | scripts/process_board_escalations.py |
 | `SLACK_VERBOSE` | `"0"` | ("[3/6] Seedance …", "[1c/3] Burning …") are ~40/batch of pure play-by-play noise ("슬랙 메시지 너무 많아 보기 힘들어"). They still print + feed the classifier above; we just | agents/launch.py, agents/launch_selfheal.py |
-| `SLACK_WORKROOM_CHANNEL` | `—` | channel, then let each slot open its OWN thread (4 threads/day) for its progress + result mp4 + `/veto`. Day-level progress_cb posts to the channel (un-threaded | agents/bandit.py, agents/launch.py, agents/launch_selfheal.py +7 |
+| `SLACK_WORKROOM_CHANNEL` | `—` | channel, then let each slot open its OWN thread (4 threads/day) for its progress + result mp4 + `/veto`. Day-level progress_cb posts to the channel (un-threaded | agents/bandit.py, agents/launch.py, agents/launch_selfheal.py +8 |
 | `SLOT_COLLISION_GUARD` | `"1"` | Enforce it HERE, where all scheduling funnels: if another uploaded card already owns this publish_at, keep the incumbent and SKIP this upload (loud log, never s | agents/producer.py |
 | `SORA_POLL_TIMEOUT` | `"1200"` | sora-2 큐가 적체될 때 10분으로는 자주 부족 — 기본 20분으로 늘리고, 필요하면 SORA_POLL_TIMEOUT 환경변수로 override. | scripts/animate_hero.py |
 | `STAGE_TIMING` | `"0"` | — | agents/stage_timing.py |
