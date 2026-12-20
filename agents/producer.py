@@ -4381,13 +4381,25 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
     # PD 2026-11-19 (B #1): fetch the showrunner/PD directive ONCE here — it drives the
     # both-pet clip floor below AND the prompt injection further down. next_directive() is
     # the showrunner LLM, so it must not be called twice (cost + non-determinism).
-    _rf_directive = ""
-    try:
-        from agents import arc as _arc_bp
-        _rf_directive = _arc_bp.next_directive(
-            _db(), today=target.isoformat(), render_style="real_footage") or ""
-    except Exception as _e:  # noqa: BLE001
-        log.warning("early arc directive fetch failed: %s", _e)
+    # Memoize per-slot into context: this function is RE-ENTERED on every re-proposal
+    # (the retread/structure/etc. gates recurse), and next_directive() is the showrunner
+    # LLM — so without this it ran once PER ATTEMPT (ledger 2026-12-21: 42 OpenAI
+    # arc.next_directive calls ≈ 42 propose attempts = $8/day, grind-multiplied), exactly
+    # the "cost + non-determinism" the note above warns of. The directive is the high-level
+    # steer for THIS slot; a gate rejecting a retread doesn't change it, so one stable fetch
+    # per slot is correct AND removes a churn source (a re-fetched directive could drift and
+    # send the Writer chasing a moving target). context is the same object across the
+    # recursion, so this reuses across attempts; each slot has its own context.
+    _rf_directive = context.get("_rf_directive_cached")
+    if _rf_directive is None:
+        _rf_directive = ""
+        try:
+            from agents import arc as _arc_bp
+            _rf_directive = _arc_bp.next_directive(
+                _db(), today=target.isoformat(), render_style="real_footage") or ""
+        except Exception as _e:  # noqa: BLE001
+            log.warning("early arc directive fetch failed: %s", _e)
+        context["_rf_directive_cached"] = _rf_directive
     _want_both = _directive_wants_both_pets(_rf_directive)
     try:
         _la_freq, _la_over, _loc_over, _act_over = _recent_la_usage(_db())
