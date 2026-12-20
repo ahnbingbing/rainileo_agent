@@ -3,7 +3,7 @@
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. Grep this before adding a NEW flag —
 > the behaviour you want may already have a switch. Default `—` = no default / computed.
 
-**530 distinct flags.**
+**532 distinct flags.**
 
 | flag | default(s) | what it does | used in |
 |------|-----------|--------------|---------|
@@ -151,7 +151,7 @@
 | `GIRI_SUBJECT_LOCATION_GATE` | `"1"` | — | agents/reviewer.py |
 | `GIRI_TITLE_SCRIPT_GATE` | `"1"` | — | agents/reviewer.py |
 | `GIRI_WATER_CLAIM_GATE` | `"1"` | — | agents/reviewer.py |
-| `GOOGLE_API_KEY` | `""` / `—` | Compose each locked-space cut's still from the CLEAN scene_ref (the literal room) + character refs placed per the cut — instead of letting Seedance freelance th | agents/cameraman.py, agents/cameraman_brain.py, agents/caption_salvage.py +24 |
+| `GOOGLE_API_KEY` | `""` / `—` | Compose each locked-space cut's still from the CLEAN scene_ref (the literal room) + character refs placed per the cut — instead of letting Seedance freelance th | agents/cameraman.py, agents/cameraman_brain.py, agents/caption_salvage.py +29 |
 | `GRAMMAR_ACTION_MAX_FRAMES` | `"16"` | — | agents/openai_vision.py |
 | `GRAMMAR_ACTION_READ` | `"1"` | PD 2026-10-06: a DENSE action read (who does what, time-ordered) so the copy Writer attributes actions to the RIGHT pet instead of guessing (레오↔랴니 bug). Grammar | agents/grammar_slot.py |
 | `GRAMMAR_ACTION_SEC_PER_FRAME` | `"1.0"` | — | agents/openai_vision.py |
@@ -199,7 +199,7 @@
 | `MV_HLG_NPL` | `"600"` | (YHIGH 255→~214) MV의 약간 가라앉은 무드에 맞게 착지한다. 무드는 brightness를 깎아서가 아니라 npl(하이라이트) + 가벼운 gamma/contrast로 만든다. saturation은 mobius가 과포화시키니 1.0 아래로만 당겨 'natural'로(PD "실 | scripts/make_mv.py |
 | `MV_I2V_INTERP` | `"1"` | — | scripts/mv_render.py |
 | `MV_I2V_QC_FRAMES` | `"4"` | — | agents/mv_physics_gate.py |
-| `MV_I2V_REF_AUTO` | `"0"` | — | scripts/mv_render.py |
+| `MV_I2V_REF_AUTO` | `"0"` | Pet lane: ref only when MV_I2V_REF_AUTO=1 (opt-in cost policy). family_memory: a cut carrying its own identity_refs (face crops of the real parents) ALWAYS auto | scripts/mv_render.py |
 | `MV_I2V_REF_MODE` | `"1"` | — | scripts/mv_render.py |
 | `MV_PAST_CATALOG` | `"1"` | — | agents/mv_producer.py |
 | `MV_PHYSICS_GATE` | `"1"` | — | agents/mv_physics_gate.py |
@@ -209,6 +209,7 @@
 | `MV_REF_PALETTE` | `—` | — | agents/mv_producer.py |
 | `MV_REF_STILL_QUALITY` | `"low"` | 2 ROUGH-STILL cost lever: a cut that will be i2v-rendered in REF mode only needs a cheap composition hint (identity rides taepoong_canonical/ryani_real2), so re | scripts/_mv_taepoong_rebuild.py |
 | `MV_REF_URL` | `—` | — | agents/mv_producer.py |
+| `MV_REVIEW_FAMILY_VLM` | `"0"` | Family face-identity layer — OPT-IN (MV_REVIEW_FAMILY_VLM=1). The pixel mirror of the deterministic face-anchor lock: samples each RENDERED family clip and asks | agents/mv_reviewer.py |
 | `MV_REVIEW_VLM` | `"0"` | (b) per-still pixel layer — OPT-IN (MV_REVIEW_VLM=1). Reads EVERY still (grown tail, too-thick blaze, CGI look, foreign animal, canonical prop/set drift — the a | agents/mv_reviewer.py |
 | `MV_RF_GROUND` | `"1"` | — | agents/mv_producer.py |
 | `MV_SCENE_SETTING` | `"1"` | — | scripts/mv_still.py |
@@ -278,6 +279,7 @@
 | `RF_BOTHPET_FLOOR` | `"12"` | loss. Per "both-pet is a PRIORITY not a requirement", if fresh both-pet is short for this slot we simply surface fewer (or none) and let the concept go solo — w | agents/producer.py |
 | `RF_BOTHPET_MAX_TRIES` | `"3"` | — | agents/producer.py |
 | `RF_CACHE_MODEL` | `"claude-sonnet-4-6"` | — | agents/llm_cascade.py |
+| `RF_CACHE_TTL` | `"5m"` | — | agents/llm_cascade.py |
 | `RF_CAMERAMAN_VOICE` | `"1"` | — | agents/producer.py |
 | `RF_CAPTION_CONCURRENCY` | `"4"` | Run the per-cut workers IN PARALLEL (cuts are independent — each does its own frame-extract + native-action + VLM) then apply results serially. This is the bigg | agents/cameraman.py |
 | `RF_CAPTION_MAX_HOLD_S` | `"8.0"` | — | agents/reviewer.py |
@@ -529,7 +531,7 @@
 | `VLM_GROUNDING_SEC_PER_FRAME` | `"2.0"` | in frame for ~2s falls BETWEEN the sampled frames, so no model (however big) can see him. Sample ~1 frame per SEC_PER_FRAME so longer clips get DENSER temporal  | agents/openai_vision.py |
 | `VLM_GROUNDING_TIMEOUT` | `"90"` | Reuse the singleton OpenAI client (PD 2026-11-30 FD-leak root): a fresh client per grounding call leaked an httpx connection pool; grounding runs × cuts × frame | agents/openai_vision.py |
 | `VLM_MAX_RETRIES` | `"4"` | with an empty slot (7/9 AV 08:00+18:00). The primary model itself is fine; this only guards the intermittent case. Mirror the tag_assets fallback: retry transie | agents/reviewer.py, scripts/tag_assets_vlm.py |
-| `VLM_MODEL` | `"gemini-2.5-flash"` | PD 2026-06-07: bound the VLM call so a hung request can't freeze the whole render (a 57-min hang killed a shakedown). Timeout → raises → outer try returns "" (n | agents/cameraman.py, agents/cameraman_brain.py, agents/caption_salvage.py +8 |
+| `VLM_MODEL` | `"gemini-2.5-flash"` | PD 2026-06-07: bound the VLM call so a hung request can't freeze the whole render (a 57-min hang killed a shakedown). Timeout → raises → outer try returns "" (n | agents/cameraman.py, agents/cameraman_brain.py, agents/caption_salvage.py +9 |
 | `VLM_TIMEOUT_MS` | `"90000"` | PD 2026-06-07: bound the VLM call so a hung request can't freeze the whole render (a 57-min hang killed a shakedown). Timeout → raises → outer try returns "" (n | agents/cameraman.py, agents/caption_salvage.py, agents/facecheck.py +4 |
 | `VLM_WORKERS` | `"6"` | — | scripts/tag_assets_vlm.py |
 | `WRITER_MAX_TOKENS` | `"4096"` | ────────────────────────────────────────────────────────────────────── LLM call ────────────────────────────────────────────────────────────────────── | agents/writer.py |

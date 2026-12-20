@@ -1,8 +1,8 @@
 # scripts/CATALOG — reusable pipeline scripts (AUTO-GENERATED, do not edit)
 
-> Regenerate: `python3 scripts/gen_knowledge_index.py`. **Check here before writing a new script** — the thing you need may already exist (e.g. `build_bumpers.py`). Excludes 177 one-off `_*.py` diagnostics.
+> Regenerate: `python3 scripts/gen_knowledge_index.py`. **Check here before writing a new script** — the thing you need may already exist (e.g. `build_bumpers.py`). Excludes 194 one-off `_*.py` diagnostics.
 
-**114 reusable scripts.**
+**118 reusable scripts.**
 
 | script | purpose | usage |
 |--------|---------|-------|
@@ -39,6 +39,8 @@
 | `scripts/edit_style.py` | post-assembly "impact edit" style layer (Phase 0 demo). |  |
 | `scripts/export_clips_for_capcut.py` | Export each Episode 1 cut as a standalone 1080x1920 H.264 MP4 with the | python3 scripts/export_clips_for_capcut.py |
 | `scripts/extract_clips_ep04.py` | EP04 일상 pipeline — extract video clip windows, scale/pad to 1080×1920, | python3 scripts/extract_clips_ep04.py |
+| `scripts/face_refs.py` | extract per-person FACE CROPS from a real source photo, to use as Seedance |  |
+| `scripts/faceswap.py` | Face-swap REAL parent faces onto a generated scene (Fal fal-ai/face-swap) so a synth memory cut shows |  |
 | `scripts/gcs_backfill.py` | Phase 3 of the GCS migration (PD 2026-06-21): backfill OFFLOADED originals. |  |
 | `scripts/gcs_mirror.py` | Mirror local pet assets to the GCS bucket (Phase 1 of the GCS migration, PD |  |
 | `scripts/gen_bgm_library.py` | seed a Suno-generated BGM library, tagged by the channel's | python scripts/gen_bgm_library.py --per-mood 2                 # seed every mood |
@@ -60,6 +62,8 @@
 | `scripts/index_bgm.py` | Index every mp3 under assets/bgm/ into bgm_tracks |  |
 | `scripts/ingest_register.py` | Register Mac-synced iCloud assets into the VM DB (PD 2026-07-06). |  |
 | `scripts/intake_report.py` | channel INTAKE recovery tracker. |  |
+| `scripts/ken_burns.py` | Ken-Burns a STILL into a 9:16 clip (slow zoom/pan) — for SYNTH cuts whose AI faces DRIFT under i2v | python3 scripts/ken_burns.py --image still.png --out clip.mp4 [--dur 6] [--dir i |
+| `scripts/kling_i2v.py` | Kling i2v (Fal.ai) — animate ONE still into a clip. The family_memory lane's engine: Kling ACCEPTS | python3 scripts/kling_i2v.py --image <still> --out <mp4> --prompt "<motion>" [-- |
 | `scripts/knowledge_search.py` | find prior-art before reinventing (notes/knowledge_system_design.md P1). | python3 scripts/knowledge_search.py "render a channel bumper" |
 | `scripts/make_banner_card.py` | Build a 1080x1920 vertical banner card for the Episode 1 intro/outro, |  |
 | `scripts/make_mv.py` | reusable Ryani×Leo MUSIC-VIDEO pipeline (PD 2026-10-29). | python3 scripts/make_mv.py --config mv.json |
