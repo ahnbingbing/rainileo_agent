@@ -4001,6 +4001,13 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
             msg += f" — {_why} 반영 재작성"
         progress_cb(msg)
     system = _pl.load(REALFOOTAGE_SINGLEPASS_PROMPT) + _editing_direction_block()
+    # The static TEMPLATE head (prompt + editing rules, ~22k tok) is byte-identical across
+    # EVERY propose call — every slot, every retry, every day. Hand it to call_text_cached as
+    # its own cache breakpoint so it is cache-READ batch-wide, even when the per-slot pool
+    # appended below forces a fresh write (PD 2026-12-20: fixes the ~0% cache hit-ratio). Keep
+    # this capture BEFORE any per-day / per-slot system += (trends/exclude/voice) so the prefix
+    # stays truly common across slots.
+    _cache_prefix = system
     # PD 2026-10-01: let RF ride a CURRENT trend too (not just AV) — but ONLY when the real
     # footage already fits it; never force a trend the clips don't show. Optional framing hint.
     try:
@@ -4881,16 +4888,16 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
                      "(클립별) 구간이다. 같은 클립을 다시 쓰려면 그 구간과 겹치지 않는 다른 "
                      "trim_start를 골라라 — 겹치는 구간 재사용은 거부된다(동일 구간 반복 방지).")
     from agents.llm_cascade import call_text_cascade, call_text_cached
-    if os.getenv("RF_PROMPT_CACHE", "0") != "0":
-        # HEAVY prompt (~80-180k tok): INTENDED to cache the static system+pool and send
-        # only the dynamic Giri feedback fresh. BUT the cached unit was `system + user`,
-        # and `user` carries the per-call-VARYING pool (available_videos / candidate_outings
-        # / exclude_concepts, which grows each re-proposal) → the cache key changed every
-        # call → hit-ratio measured ~0-7% on the VM ledger (2026-12, back-to-back <1min
-        # calls all cache_write, cache_read=0). A miss pays the +25% cache-WRITE penalty,
-        # so this path was net-NEGATIVE: ~20% MORE than no cache. Default OFF until the
-        # breakpoint is split to cache only the TRULY-static system (see call below).
-        text = call_text_cached(system + "\n\n" + user, _fb, max_tokens=12000).strip()
+    if os.getenv("RF_PROMPT_CACHE", "1") != "0":
+        # HEAVY prompt (~80-180k tok). Two cache breakpoints (PD 2026-12-20, fixes the
+        # measured ~0-7% hit-ratio): `cache_prefix` = the static template head (common to
+        # EVERY slot → cache-READ batch-wide); the full system+user is the second breakpoint
+        # (identical within one slot's re-proposals → cache-READ across that slot's retries).
+        # Only the per-attempt Giri feedback (_fb) stays in the fresh, un-cached `user`. The
+        # earlier single-block form cache-WROTE the whole ~176k every call (the per-slot pool
+        # busts a single key) and paid the +25% write penalty with ~0 reads — net-NEGATIVE.
+        text = call_text_cached(system + "\n\n" + user, _fb, max_tokens=12000,
+                                cache_prefix=_cache_prefix).strip()
     else:
         text = call_text_cascade(system, user + _fb, max_tokens=12000).strip()  # PD 2026-06-09: avoid truncation
     concepts = _robust_json_parse(text)

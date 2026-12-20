@@ -264,18 +264,48 @@ def _dump_truncated(model: str, max_tokens: int, msg) -> None:
 
 
 def call_text_cached(system: str, user: str, *, max_tokens: int = 12000,
-                     model: str | None = None) -> str:
+                     model: str | None = None, cache_prefix: str | None = None,
+                     ttl: str | None = None) -> str:
     """Anthropic-PRIMARY variant of call_text_cascade for HEAVY, REPEATED prompts.
 
-    The large STATIC `system` is sent with cache_control=ephemeral (5-min TTL), so a
-    retry loop that re-sends the same ~80k-token context (the RF single-pass pool on
-    every Giri/reviewer re-proposal) pays full price ONCE (cache write, +25%) then
-    ~90% off on each re-send (cache read). Put everything static in `system`; put only
-    the per-attempt dynamic bit (Giri feedback) in `user`. Falls back to the normal
-    OpenAI→Gemini cascade (same content) on ANY Anthropic failure, so it degrades to
-    today's exact path. Caller opts in via its own flag (e.g. RF_PROMPT_CACHE)."""
+    The large STATIC `system` is sent with cache_control=ephemeral, so a retry loop that
+    re-sends the same context (the RF single-pass pool on every re-proposal) pays full
+    price ONCE (cache write) then ~90% off on each re-send (cache read). Put everything
+    STABLE in `system`; put only the per-attempt dynamic bit (Giri feedback) in `user`.
+
+    `cache_prefix` (PD 2026-12-20): a leading slice of `system` that is identical across
+    EVERY call (not just one slot's retries) — e.g. the static prompt TEMPLATE, shared by
+    all RF slots in a batch. When given (and `system` starts with it), it becomes its OWN
+    cache breakpoint, so that common template is cache-READ batch-wide even when the slot's
+    pool (the rest of `system`) differs per slot and forces a fresh write. Two breakpoints:
+    [prefix] hits across slots, [prefix+rest] hits within one slot's retries. Without it a
+    single block means a per-slot pool diff busts the whole cache incl. the shared template
+    (that was the measured ~0% hit-ratio: see producer.RF_PROMPT_CACHE).
+
+    `ttl` ("5m" default, or "1h" for the extended-cache beta) widens the window so retries
+    that straddle the render/review gap (>5min apart) still read instead of re-writing.
+
+    Falls back to the normal OpenAI→Gemini cascade (same content) on ANY Anthropic failure,
+    so it degrades to today's exact path. Caller opts in via its own flag (e.g.
+    RF_PROMPT_CACHE)."""
     from agents import circuit
     model = model or os.getenv("RF_CACHE_MODEL", "claude-sonnet-4-6")
+    ttl = ttl or os.getenv("RF_CACHE_TTL", "5m")
+    # Build the system blocks. A `cache_prefix` that is a true leading slice of `system`
+    # is split off as its own cached breakpoint (shared-template read across slots); the
+    # remainder is a second cached breakpoint (per-slot pool read within a slot's retries).
+    _cc = {"type": "ephemeral"}
+    if ttl and ttl != "5m":
+        _cc["ttl"] = ttl  # "1h" requires the extended-cache-ttl beta header (added below)
+    if cache_prefix and system.startswith(cache_prefix) and len(system) > len(cache_prefix):
+        _sys_blocks = [
+            {"type": "text", "text": cache_prefix, "cache_control": dict(_cc)},
+            {"type": "text", "text": system[len(cache_prefix):], "cache_control": dict(_cc)},
+        ]
+    else:
+        _sys_blocks = [{"type": "text", "text": system, "cache_control": dict(_cc)}]
+    _extra = ({"extra_headers": {"anthropic-beta": "extended-cache-ttl-2025-04-11"}}
+              if _cc.get("ttl") else {})
     if not circuit.is_down("anthropic"):
         client = _anthropic_client()
         _mt = max_tokens
@@ -290,9 +320,9 @@ def call_text_cached(system: str, user: str, *, max_tokens: int = 12000,
                 # identically; get_final_message() returns the same Message we inspect below.
                 with client.messages.stream(
                     model=model, max_tokens=_mt,
-                    system=[{"type": "text", "text": system,
-                             "cache_control": {"type": "ephemeral"}}],
+                    system=_sys_blocks,
                     messages=[{"role": "user", "content": user or "위 지침대로 지금 작성하라."}],
+                    **_extra,
                 ) as _stream:
                     msg = _stream.get_final_message()
                 # Truncation is NOT an outage — escalate the ceiling and retry the SAME (cached)
