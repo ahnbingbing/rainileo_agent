@@ -188,12 +188,13 @@ def _audience_rubric() -> str:
 
 
 def _exclude_block(context: dict | None) -> str:
-    """Sibling concepts already locked into TODAY's batch (the other slots produced
-    for the same publish day). New candidates must diverge from these in SUBSTANCE —
-    premise/motif/set/punchline — not merely in which clips they use. A shared broad
-    format or theme (both 거실, both memory-lane) is fine; the same *story* is not.
-    This is intra-batch concept-dedup, a different axis from the macro reviewer's
-    footage-freshness vs PAST public uploads (which is footage-, not theme-, based)."""
+    """The concepts a new candidate must NOT retread: today's sibling slots (same publish
+    day) AND the recently produced/published episodes (launch seeds both into
+    exclude_concepts, most-recent-first). New candidates must diverge in SUBSTANCE —
+    premise/motif/set/punchline — not merely in which clips they use. A shared broad format
+    or theme (both 거실, both memory-lane) is fine; the same *story* is not. This is the
+    generator-side half of the deterministic dedup gate: steer the Writer away from a retread
+    UP FRONT so the gate doesn't have to reject it and force a full (expensive) rewrite."""
     ex = (context or {}).get("exclude_concepts") or []
     lines = []
     for c in ex:
@@ -203,9 +204,19 @@ def _exclude_block(context: dict | None) -> str:
             lines.append(f"  - {t}" + (f" :: {lg}" if lg else ""))
     if not lines:
         return ""
-    return ("\n★오늘 같은 배치(같은 날 공개)에 이미 확정된 회차 — 아래와 핵심 모티프·전개·"
-            "배경·펀치라인이 실질적으로 겹치면 안 된다. 포맷·넓은 테마가 같은 건 괜찮지만 "
-            "'같은 이야기'는 금지다. 확실히 다른 앵글/소재로 가라:\n" + "\n".join(lines) + "\n")
+    # State the SCOPE truthfully (siblings + recently produced/aired, not just today's batch)
+    # and the CONSEQUENCE (auto-reject → full rewrite) so the Writer treats this as a hard
+    # boundary to avoid from the start, not an advisory it treads on. Unit of overlap = the
+    # STORY, not the clip — swapping location/footage while keeping the same core 소재·사건 is
+    # a retread. (The advisory-only framing let the Writer re-tread recent uploads → every
+    # such miss cost a full-pool re-proposal at the dedup gate.)
+    return ("\n★아래는 (a) 오늘 같은 배치에 확정된 다른 슬롯 + (b) 최근 제작·공개된 회차들이다. 이들과 "
+            "핵심 소재·사건·전개·펀치라인이 실질적으로 겹치는 컨셉은 결정론 게이트가 자동 반려하고 전체를 "
+            "처음부터 다시 쓰게 만든다 — 그러니 처음부터 피해라. 겹침의 단위는 '클립'이 아니라 '이야기'다: "
+            "장소·클립만 바꿔 같은 소재/사건을 반복하면 재탕이다(예: 최근에 '간식 앞 랴니의 분투'가 나갔으면 "
+            "오늘 다른 간식·다른 방으로 같은 분투를 또 쓰지 마라). 포맷·넓은 테마(둘 다 거실, 둘 다 "
+            "메모리레인)가 같은 건 괜찮다 — 금지되는 건 같은 '사건'이다. 완전히 다른 사건·활동·앵글로 가라:\n"
+            + "\n".join(lines) + "\n")
 
 
 def _overused_format_block(days: int = 21, min_count: int = 3) -> str:
