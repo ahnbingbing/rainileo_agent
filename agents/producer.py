@@ -5743,6 +5743,60 @@ def _render_realfootage_direct(concept: dict, target: dt.date,
         cuts = _kept
         concept = {**concept, "cuts": cuts}   # render_card(use_brain=False) reads concept['cuts']
 
+    # PD 2026-12-21: AMPLIFIER FIX for the call-count inflation. An unavailable clip (orphan/
+    # ghost, or a GCS-fetch miss) used to surface at render as asset_not_found → the episode
+    # gutted → self-heal rerolled a WHOLE NEW concept, re-running the Writer/Director LLM stack
+    # ("무비용"-labelled but each reroll is an LLM call). PD: "유령을 고르면 그냥 다른 걸 하면
+    # 되잖아 — 왜 콜수를 늘리나." A missing clip is a CLIP-level problem, so give it a CLIP-level
+    # response: pre-flight each cut and DROP the ones whose clip isn't renderable (not local AND
+    # not on GCS), then render the SAME concept with the survivors — captions stay grounded (a
+    # dropped cut takes its own caption, no mismatch), ZERO LLM. Only if NOTHING renders do we
+    # fall through to the existing reroll. (content_gutted — coherence dropping cross-outing cuts
+    # — is a CONCEPT-level defect and correctly still rerolls; this touches only missing files.)
+    # RF_RENDER_CLIP_PREFLIGHT=0 reverts.
+    if os.getenv("RF_RENDER_CLIP_PREFLIGHT", "1") != "0" and cuts:
+        try:
+            from pathlib import Path as _P
+            from icloud import gcs as _pgcs
+            _gon = _pgcs.enabled()
+            _aids = [c.get("asset_id") for c in cuts
+                     if isinstance(c, dict) and c.get("asset_id")]
+            _fpmap = {}
+            if _aids:
+                _q = "(" + ",".join("?" * len(_aids)) + ")"
+                for _a, _fp in con.execute(
+                        f"SELECT asset_id, file_path FROM assets WHERE asset_id IN {_q}", _aids):
+                    _fpmap[_a] = _fp
+
+            def _cut_renderable(c) -> bool:
+                _a = c.get("asset_id") if isinstance(c, dict) else None
+                if not _a:
+                    return True  # generated/non-asset cut — leave for render to handle
+                _fp = _fpmap.get(_a)
+                if _fp and _P(_fp).exists():
+                    return True
+                try:
+                    return bool(_gon and _fp and _pgcs.exists(_fp))
+                except Exception:
+                    return False
+
+            _rc = [c for c in cuts if _cut_renderable(c)]
+            if len(_rc) < len(cuts):
+                _dropped = len(cuts) - len(_rc)
+                if progress_cb:
+                    progress_cb(f":open_file_folder: 렌더 전 가용성 — 파일 없는 {_dropped}컷 드롭, "
+                                f"같은 컨셉 유지 (재제안 없이); 남은 {len(_rc)}컷")
+                log.info("RF render pre-flight: dropped %d unavailable-clip cut(s), kept %d "
+                         "(same concept, no re-propose)", _dropped, len(_rc))
+                cuts = _rc
+                concept = {**concept, "cuts": cuts}
+                if not cuts:
+                    if progress_cb:
+                        progress_cb(":x: 모든 컷의 클립이 가용 불가 — 재제안으로 폴백")
+                    return None, None, None
+        except Exception as _e:  # noqa: BLE001
+            log.warning("RF render clip pre-flight skipped: %s", _e)
+
     tone = concept.get("tone")
     if isinstance(tone, str):
         tone = {"primary": tone, "intensity": 0.6}
