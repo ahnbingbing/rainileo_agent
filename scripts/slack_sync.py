@@ -50,6 +50,15 @@ except ImportError:
     pass
 
 ROOT = Path(__file__).resolve().parent.parent
+# Run as `python scripts/slack_sync.py` (the launchd invocation) puts scripts/ on sys.path,
+# NOT the repo root — so the repo-local `icloud` package failed to import and the at-ingest
+# GCS mirror (SLACK_GCS_MIRROR, best-effort/non-fatal) was SILENTLY skipped with "No module
+# named 'icloud'" on EVERY slack clip since it was added → every slack clip became an orphan
+# (DB row, no GCS bytes) → once the local copy pruned it was a ghost → VM render hit
+# asset_not_found → self-heal reroll → the batch grind + cost. Put the repo root on sys.path
+# so the mirror actually runs. (The root was not the mirror call but that it never executed.)
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 log = logging.getLogger("slack_sync")
 DB_PATH = Path(os.getenv("DB_PATH", str(ROOT / "data" / "agent.db"))).resolve()
 
