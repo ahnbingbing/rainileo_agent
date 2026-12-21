@@ -3974,9 +3974,21 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
     # story; most episodes go to the normal montage writer below. RF_FORCE_ONETAKE=1
     # forces it (testing); =never disables.
     _ot_mode = os.getenv("RF_FORCE_ONETAKE", "auto")
-    _ot_decision = ({"one_take": True, "clip_id": None} if _ot_mode == "1"
-                    else _should_onetake(target, context) if _ot_mode != "never"
-                    else {"one_take": False})
+    # PD 2026-12-21: memoize the one-take decision per slot (like arc.next_directive). This
+    # function is re-entered on every re-proposal, and `_should_onetake` is an OpenAI call —
+    # so it re-ran once PER ATTEMPT (ledger: ~1:1 with propose, 111 calls this week), the same
+    # per-attempt leak the directive had. The decision (does a single clip's continuous moment
+    # make the story) depends only on target+context, which don't change across a slot's
+    # re-proposals → compute once, reuse. context is the same object across the recursion.
+    if _ot_mode == "1":
+        _ot_decision = {"one_take": True, "clip_id": None}
+    elif _ot_mode == "never":
+        _ot_decision = {"one_take": False}
+    else:
+        _ot_decision = context.get("_ot_decision_cached")
+        if _ot_decision is None:
+            _ot_decision = _should_onetake(target, context)
+            context["_ot_decision_cached"] = _ot_decision
     if _ot_decision.get("one_take"):
         _longs = _rf_long_candidates(context)
         if _longs:
