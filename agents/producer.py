@@ -4547,6 +4547,34 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
                              len(_kept), len(_deferred), sorted(_cooled))
         except Exception as _e:
             log.warning("theme pool-cap failed: %s", _e)
+    # PD 2026-12-21: AGGREGATE pool-breadth floor — the LAST word on the surfaced video pool.
+    # Each cap above (recent-upload exclusion + over-used-location cap + theme-cooldown cap) keeps
+    # its OWN ≥6 guard, but they STACK: a rich 129-clip fresh pool (65 recent + 30 both-pet) was
+    # measured collapsing to ~13 ALL-OLD ryani-solo clips (2026 and both-pet stripped by the caps),
+    # so the Writer fell back to retread-prone archive memory-lane and ground through 11 re-proposals
+    # against the retread/theme/viewpoint gates. The caps are a BIAS signal, NOT a supply limit
+    # (3400+ never-used clips exist — the pool is never actually scarce). So restore BREADTH as the
+    # final step: if the surfaced pool fell below the floor, re-admit the freshest clips the caps
+    # removed (from _avail_preexcl — the post-cooldown, pre-cap snapshot, so genuinely theme-cooled
+    # clips are already gone), newest-first and APPENDED, so the uncapped/preferred clips still LEAD
+    # (the caps' ordering bias is preserved) while the Writer always SEES real breadth to pick from
+    # instead of being cornered into retread. RF_POOL_BREADTH_FLOOR=0 reverts.
+    try:
+        _breadth = int(os.getenv("RF_POOL_BREADTH_FLOOR", "40"))
+        if _breadth and len(avail_videos) < _breadth:
+            _have_b = {v.get("id") for v in avail_videos if v.get("id")}
+            _readd_b = [v for v in sorted(_avail_preexcl,
+                                          key=lambda v: (v.get("date") or ""), reverse=True)
+                        if v.get("id") and v.get("id") not in _have_b]
+            if _readd_b:
+                _n_add = _breadth - len(avail_videos)
+                avail_videos = avail_videos + _readd_b[:_n_add]
+                if progress_cb:
+                    progress_cb(f":open_book: 풀 폭 복원 — 캡 누적으로 {len(_have_b)}개로 좁아져 "
+                                f"신선 {min(_n_add, len(_readd_b))}개 재admit "
+                                f"(Writer가 넓게 고르게; 캡은 순서 bias로 유지)")
+    except Exception as _e:  # noqa: BLE001
+        log.warning("pool breadth floor failed: %s", _e)
     # PD 2026-06-14: bring SEGMENT-level freshness to the normal singlepass path. The
     # one-take path already picks a non-overlapping trim (_free_trim_start); singlepass
     # had ONLY whole-clip cooldown, so once that expired a reused clip could come back
