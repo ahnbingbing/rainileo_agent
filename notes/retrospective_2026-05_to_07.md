@@ -2187,6 +2187,23 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   WRITE는 공짜가 아니다(+25%)** — 키가 실제로 안정적이지 않으면 캐싱은 노-캐시보다 나쁘다; 안정 prefix(진짜 공통 부분)만 떼어
   캐시하라 ③"비용이 올랐다"의 진실도 원장이 답한다 — base 콜당 단가가 아니라 콜 *수*(grind 빈도)였다. cf. [[D_rfcache]]·
   [[D_streamguard]]·§4.4 C_rfproposecost·[[rf_selfheal_propose_cost]].
+- **D_ghostmirror. best-effort 미러가 조용히 no-op이면 "미러 안 함"과 같다 — slack 클립이 유령이 돼 새벽 배치를 갈았다(12/21)** —
+  "새벽 배치 비용 증가·자동충전 3회" 추적의 최종 근본. 겉 증상들(캐시 net-negative·grind 콜수)을 거쳐, PD가 "포화 아냐→진짜 폭은
+  코드→부수적 말고 근본→왜 콜수를 늘리나"로 네 번 교정해 도달한 진짜 원인은 **인입 durability 구멍**이었다. `scripts/slack_sync.py`는
+  launchd에서 `python scripts/slack_sync.py`로 돌아 `scripts/`만 sys.path에 오르고 repo-root는 안 올라 → at-ingest GCS 미러의
+  `from icloud import gcs`가 **매 클립 `No module named 'icloud'`**로 터졌는데, 미러가 **best-effort·non-fatal**이라 경고 한 줄만
+  남기고 **DB 행은 그대로 생성**됐다 → 모든 slack 클립 = 바이트 없는 orphan → 로컬 prune 후 Mac·VM·GCS 전부 없는 **유령**. 유령을
+  Writer가 고르면 렌더 `asset_not_found`→에피소드 gutted(too-short)→self-heal이 **전체 새 컨셉 reroll**(Writer+directive LLM 재호출)
+  → 그게 콜수·비용. Fix: ①sys.path에 repo-root 추가(미러가 실제 실행, 검증=launchd 경로서 import OK, d0e72a2) ②유령 30행 전수삭제
+  (VM, 백업) ③증폭기 — 미싱 클립은 **그 컷만 드롭하고 같은 컨셉 렌더**(LLM 0), 전부없을때만 reroll(58ab286). ★교훈 3겹:
+  ①**best-effort 보조경로가 조용히 실패하면 "만든 적 없는 것"과 같다** — orphan이 눈에 안 띄게 쌓인다([[D_streamguard]]와 정확히
+  같은 스파인: 작동하는 폴백/삼킨 예외가 죽은 주력을 가림). 미러·동기 같은 durability 단계는 **실패를 세어 알람**하거나 행-생성을
+  성공에 묶어라("바이트 없으면 자산 아님", §6⑥를 *집행*으로 승격) ②**"fix 배포"≠"fix가 프로덕션에서 실행"** — 146412f가 미러 호출을
+  넣었지만 launchd의 실행 형태(`script.py` vs `-m`)에서 import가 깨져 한 번도 안 돌았다; 코드가 돈다는 건 *그 실행 컨텍스트*에서
+  확인하라 ③**클립-레벨 실패엔 클립-레벨 응답** — 파일 하나 없다고 컨셉 전체를 LLM으로 재생성하는 건 비용 폭증(self-heal이 그 reroll을
+  "무비용"이라 오라벨한 건 비용=Seedance달러로만 봤기 때문; LLM 콜도 비용이다). cf [[D_streamguard]]·§6⑥(orphan)·[[mac_vm_asset_sync]]·
+  [[rf_selfheal_propose_cost]]. ★미해결(다음): *왜 로컬 Mac 파일까지 사라졌나* — 미러 안 된(=GCS 없는) 신선분을 prune이 지웠다면
+  verify-then-delete([[disk_space_management]]) 위반이므로, 그 삭제 경로를 확인해야 미러 고친 뒤에도 유령이 안 생긴다.
 - **D_modelredirect. 업스트림 모델 리다이렉트는 에러 없는 다운그레이드다 — 모델 id를 명시 핀으로, 한 곳에(11/3)** —
   AI Studio가 `gemini-2.5-pro`를 2026-12-01부터 Flash로 **리다이렉트**한다. 호출은 계속 성공하므로 어떤 로그·게이트도 안
   울리는데, 캡션 VLM은 바로 그 Flash 약점(가려진 작은 레오 미검출·레오↔랴니 오독) 때문에 Pro로 올려둔 자리였다 — 리다이렉트가
