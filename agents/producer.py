@@ -3938,6 +3938,35 @@ def _propose_realfootage_singlepass(target: dt.date, context: dict,
     PD 2026-06-06: `prior_feedback` carries the Giri review's findings from a
     failed attempt so this re-proposal fixes them (the Giri-driven retry loop).
     """
+    # PD 2026-12-21: HARD daily ceiling on this (expensive, ~176k-tok) RF propose — the
+    # MASTER cost clamp. The per-slot caps (GIRI/editor/reroll) bound ONE slot, but
+    # rounds×rerolls×slots is what multiplied into the overnight auto-recharge runaway. Count
+    # today's propose calls in the shared ledger (survives the self-heal subprocess boundary)
+    # and STOP once the ceiling is hit — leave the slot EMPTY rather than grind (빈 슬롯 < grind,
+    # the established principle). This bounds total propose regardless of how rounds/rerolls
+    # multiply. RF_PROPOSE_DAILY_MAX=0 disables.
+    try:
+        _dmax = int(os.getenv("RF_PROPOSE_DAILY_MAX", "16"))
+        if _dmax > 0:
+            import sqlite3 as _sq
+            from agents import api_ledger as _led
+            _lc = _sq.connect(str(_led.DB_PATH), timeout=10)
+            try:
+                _today_n = _lc.execute(
+                    "SELECT COUNT(*) FROM api_calls WHERE stage=? AND "
+                    "substr(datetime(ts,'+9 hours'),1,10)=substr(datetime('now','+9 hours'),1,10)",
+                    ("producer._propose_realfootage_singlepass",)).fetchone()[0]
+            finally:
+                _lc.close()
+            if _today_n >= _dmax:
+                log.warning("RF propose daily ceiling hit (%d ≥ %d) — leaving slot empty "
+                            "(빈슬롯<grind)", _today_n, _dmax)
+                if progress_cb:
+                    progress_cb(f":octagonal_sign: RF propose 하루 천장 {_dmax}콜 도달 — "
+                                f"이 슬롯 비움(grind 방지)")
+                return []
+    except Exception as _e:  # noqa: BLE001
+        log.warning("RF propose daily-ceiling check skipped: %s", _e)
     # PD 2026-06-13 (#1): one-take is ONE editing OPTION, not the RF default. The
     # decision is made by the AGENT (_should_onetake) reading the clips' content + the
     # editing JUDGMENT guide — NOT a random/деterministic coin flip ("자꾸 원테이크").
@@ -5927,7 +5956,7 @@ def _render_realfootage_with_retry(concept: dict, target: dt.date,
     if max_attempts is None:
         # PD 2026-06-08: sane cap (was 100 — an unfixable Giri verdict looped for
         # hours and blocked the whole day's batch with 0 published).
-        max_attempts = int(os.getenv("RF_GIRI_MAX_ATTEMPTS", "5"))
+        max_attempts = int(os.getenv("RF_GIRI_MAX_ATTEMPTS", "3"))
     cur_concept = concept
     last_out = None
     last_card_id = ""
@@ -6053,7 +6082,7 @@ def _render_realfootage_with_retry(concept: dict, target: dt.date,
         # note — BEFORE accepting/salvaging this render. Bounded to EDITOR_MAX_LOOPS.
         _mm = ((report or {}).get("_edit_plan") or {}).get("intent_mismatch") or {}
         if (str(_mm.get("suggestion", "")).startswith("different_clip")
-                and _editor_loops < int(os.getenv("EDITOR_MAX_LOOPS", "2"))
+                and _editor_loops < int(os.getenv("EDITOR_MAX_LOOPS", "1"))
                 and attempt < max_attempts):
             _editor_loops += 1
             _bad = _mm.get("asset_id") or ""
@@ -6066,7 +6095,7 @@ def _render_realfootage_with_retry(concept: dict, target: dt.date,
                       f"「{_mm.get('what_intent_said','')}」였다. 다른 클립으로 다시 써라.")
             if progress_cb:
                 progress_cb(f":scissors: 편집자: 클립 부적합 → 다른 클립 재제안 "
-                            f"({_editor_loops}/{os.getenv('EDITOR_MAX_LOOPS','2')})")
+                            f"({_editor_loops}/{os.getenv('EDITOR_MAX_LOOPS','1')})")
             try:
                 new_concepts = _propose_realfootage_singlepass(
                     target, context, progress_cb, prior_feedback=_enote)

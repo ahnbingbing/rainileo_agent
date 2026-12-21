@@ -427,7 +427,7 @@ def run_with_selfheal(target: dt.date, *, max_rounds: int = 3,
                 # footage; caption-span / distinct-clip collapse can still shorten the render).
                 # RF_ORPHAN_REROLL=0 reverts.
                 _orphan_n = rf_reroll_count.get((lane, slot), 0)
-                _orphan_cap = int(os.getenv("RF_SELFHEAL_REROLLS", "2"))
+                _orphan_cap = int(os.getenv("RF_SELFHEAL_REROLLS", "1"))
                 if (lane == "real_footage" and reroll_on and rnd < _rounds
                         and _orphan_n < _orphan_cap
                         and os.getenv("RF_ORPHAN_REROLL", "1") == "1"):
@@ -466,7 +466,7 @@ def run_with_selfheal(target: dt.date, *, max_rounds: int = 3,
                 # outing incoherent selection the coherence gate guts), so another reroll fails the
                 # same way. NOT pool exhaustion (the pool is ~3.6k usable clips — PD 2026-12-01).
                 # Ships EMPTY either way; this stops paying ~36 proposals for the same empty.
-                _rf_cap = int(os.getenv("RF_SELFHEAL_REROLLS", "2"))
+                _rf_cap = int(os.getenv("RF_SELFHEAL_REROLLS", "1"))
                 _rf_n = rf_reroll_count.get((lane, slot), 0)
                 _same_cat_again = (fail_info.get((lane, slot), {}).get("cat") == cat)
                 _rf_exhausted = _rf_free and (_rf_n >= _rf_cap or (_same_cat_again and _rf_n >= 1))

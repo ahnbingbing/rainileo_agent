@@ -3,7 +3,7 @@
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. Grep this before adding a NEW flag —
 > the behaviour you want may already have a switch. Default `—` = no default / computed.
 
-**532 distinct flags.**
+**534 distinct flags.**
 
 | flag | default(s) | what it does | used in |
 |------|-----------|--------------|---------|
@@ -103,13 +103,13 @@
 | `CONTE_MAX_TOKENS` | `"4000"` | — | agents/writer_director.py |
 | `CURRENT_CARD_ID` | `—` | — | agents/cameraman.py, agents/llm_cascade.py, scripts/gen_still_multiref.py |
 | `CURRENT_STAGE` | `—` | — | agents/llm_cascade.py |
-| `DB_PATH` | `str(ROOT / "data" / "agent.db"` | — | agents/api_ledger.py, agents/asset_dedup.py, agents/cameraman.py +26 |
+| `DB_PATH` | `str(ROOT / "data" / "agent.db"` | named 'icloud'" on EVERY slack clip since it was added → every slack clip became an orphan (DB row, no GCS bytes) → once the local copy pruned it was a ghost →  | agents/api_ledger.py, agents/asset_dedup.py, agents/cameraman.py +26 |
 | `DIRECTOR_MAX_TOKENS` | `"16000"` | PD 2026-06-16: 9000 truncated the per-cut cinematography (rich regen/ motion prompts ×6 cuts) → Director raised "output truncated" → the whole writer_director p | agents/writer_director.py |
 | `DIRECTOR_MODEL` | `_models.ANTHROPIC_TEXT` | Companion PALETTE of diverse editing techniques to choose from (anti-default-to-one). | agents/writer_director.py |
 | `DIRECTOR_REF_MAXCHARS` | `"5000"` | ~41KB) + 20K output tokens → OpenAI/Gemini TIME OUT on the request (only the slow Anthropic fallback finished, so every concept pass crawled). CAP each injected | agents/writer_director.py |
 | `EDITOR_AGENT` | `"1"` | Step 0e (#3): Editor agent — judge INTENT vs actual FOOTAGE, then set per-cut technique/tempo/trim, reorder, drop, and flag any intent↔footage mismatch. Runs BE | agents/cameraman.py |
 | `EDITOR_AV_STRUCTURAL` | `"0"` | Step 4c (#3): Editor agent for AV. Runs AFTER the VLM rewrite (so it judges the ACTUAL rendered footage via vlm_actual_action). CONSERVATIVE: tempo + intent↔ fo | agents/cameraman.py |
-| `EDITOR_MAX_LOOPS` | `"2"` / `'2'` | 3 upstream loop: if the Editor judged the CLIP itself can't deliver the intent (different_clip), exclude that asset + re-propose with the editor's note — BEFORE | agents/producer.py |
+| `EDITOR_MAX_LOOPS` | `"1"` / `'1'` | 3 upstream loop: if the Editor judged the CLIP itself can't deliver the intent (different_clip), exclude that asset + re-propose with the editor's note — BEFORE | agents/producer.py |
 | `EDIT_GRAMMAR_MODE` | `"1"` | variant per day across D/D+1/D+2. The earlier 8h self-heal runaway had SEPARATE roots that are already fixed (face-gate corroboration 6fe509d + wall-clock caps  | agents/grammar_slot.py |
 | `EMBED_BATCH` | `"100"` | PD 2026-10-07: BATCH embeddings — pass a LIST of contents per call (~100/call) instead of one per call, so a 26k rebuild is ~260 requests not ~26k (≈100× fewer  | agents/asset_embed.py |
 | `EMBED_MAX_RETRIES` | `"6"` | — | agents/asset_embed.py |
@@ -337,7 +337,7 @@
 | `RF_FRESH_NEVERUSED_FLOOR` | `"30"` | 0<8' and fell back to pre-Leo 2016 archive while 100+ fresh clips (incl. recent Leo) sat unused in the pool. Re-add the top recent never-used clips the sample d | agents/producer.py |
 | `RF_FRESH_RELAX_DAYS` | `"75"` | 09-13 empty-slot root, surfaced once the asset_id writeback [db71e3d] correctly populated the exact-id cooldown). Fix: keep the all-time exclusion for OLD foota | agents/producer.py |
 | `RF_FRESH_RELAX_MIN` | `"8"` | 09-13 empty-slot root, surfaced once the asset_id writeback [db71e3d] correctly populated the exact-id cooldown). Fix: keep the all-time exclusion for OLD foota | agents/producer.py |
-| `RF_GIRI_MAX_ATTEMPTS` | `"5"` | PD 2026-06-08: sane cap (was 100 — an unfixable Giri verdict looped for hours and blocked the whole day's batch with 0 published). | agents/producer.py |
+| `RF_GIRI_MAX_ATTEMPTS` | `"3"` | PD 2026-06-08: sane cap (was 100 — an unfixable Giri verdict looped for hours and blocked the whole day's batch with 0 published). | agents/producer.py |
 | `RF_GRAMMAR_MIN_SECONDS` | `"12"` | edit_grammar episodes (velocity/meme/story) are a DIFFERENT format: velocity is an intentionally short, fast-cut edit (~15s), so the 16s "gutted stub" floor fal | agents/producer.py |
 | `RF_GROUNDING_GATE` | `"1"` | — | agents/cameraman.py |
 | `RF_GROUNDING_TRUTH` | `"1"` | — | agents/cameraman.py |
@@ -379,12 +379,14 @@
 | `RF_PHOTO_RAG` | `"1"` | PD 2026-11-10: pull STORY-RELEVANT photos (location/time/subject) for THIS episode via the embedding RAG and place them FIRST — the diversity sample is concept- | agents/producer.py |
 | `RF_PHOTO_RAG_K` | `"40"` | — | agents/producer.py |
 | `RF_PROMPT_CACHE` | `"1"` | — | agents/producer.py |
+| `RF_PROPOSE_DAILY_MAX` | `"16"` | today's propose calls in the shared ledger (survives the self-heal subprocess boundary) and STOP once the ceiling is hit — leave the slot EMPTY rather than grin | agents/producer.py |
 | `RF_PUNCHUP_FABGUARD` | `"1"` | — | agents/cameraman.py |
 | `RF_RECENCY_B14` | `"1.2"` | — | agents/producer.py |
 | `RF_RECENCY_B30` | `"0.6"` | — | agents/producer.py |
 | `RF_RECENCY_B60` | `"0.2"` | — | agents/producer.py |
 | `RF_RECENCY_BONUS` | `"1"` | fresh tiers (A/B are ≤RF_DIVERSE_RECENT_DAYS); memory-lane (C) is ~0 and still served by archive_videos. Tuned to match, not wildly exceed, pd_notes so owner-de | agents/producer.py |
 | `RF_RECENT_PUBLISH_COOLDOWN_DAYS` | `"21"` | Recently-PUBLISHED clips stay visible to viewers far longer than the old 7d window — the 11-14 re-upload reused a clip published 12 days earlier (11-02), outsid | agents/launch.py, agents/producer.py |
+| `RF_RENDER_CLIP_PREFLIGHT` | `"1"` | dropped cut takes its own caption, no mismatch), ZERO LLM. Only if NOTHING renders do we fall through to the existing reroll. (content_gutted — coherence droppi | agents/producer.py |
 | `RF_REUSE_MIN_WINDOW` | `"6"` | the Writer is handed its used windows (recently_used_segments) and picks a fresh one. "used" = UPLOADED windows only (reconcile to YouTube reality, not failed a | agents/producer.py |
 | `RF_REWRITE_EXHAUSTION_STOP` | `"1"` | for nothing. This is a GENERATOR convergence stall, NOT pool exhaustion — the pool is ~3.6k usable clips (PD 2026-12-01); the Writer just isn't widening its sel | agents/producer.py |
 | `RF_SCENE_MOTIF_COOLDOWN` | `"1"` | can publish-time-interleave the couch run (the 21:00 tree ending sat after the 18:00 couch), so "N of the last WINDOW endings share a sig" catches it where "N i | agents/launch.py |
@@ -397,7 +399,7 @@
 | `RF_SEGMENT_HISTORY_DAYS` | `"60"` | one-take path already picks a non-overlapping trim (_free_trim_start); singlepass had ONLY whole-clip cooldown, so once that expired a reused clip could come ba | agents/producer.py |
 | `RF_SEGMENT_MAX_SEC` | `"6"` | — | agents/producer.py |
 | `RF_SEGMENT_RESCUE` | `"1"` | RF_SEGMENT_COOLDOWN_DAYS (default 3) — "3일 동안 그 동영상 내 사용된 트림만". No min-age whole-block any more (a reused clip is never whole-blocked, only its used trim). Gate | agents/cameraman.py, agents/producer.py, agents/reviewer.py |
-| `RF_SELFHEAL_REROLLS` | `"2"` | round until one lands ≥ the guard. AV (paid) still surfaces the orphan and stops. This closes the loop the pre-render footage gate can't (it estimates from raw  | agents/launch_selfheal.py |
+| `RF_SELFHEAL_REROLLS` | `"1"` | round until one lands ≥ the guard. AV (paid) still surfaces the orphan and stops. This closes the loop the pre-render footage gate can't (it estimates from raw  | agents/launch_selfheal.py |
 | `RF_SELFHEAL_ROUNDS` | `"3"` | stubborn slot ~36× and still shipped it EMPTY (stubborn = the generator keeps producing the same unsatisfiable concept, e.g. a coherence-gutted cross-outing mix | agents/launch_selfheal.py |
 | `RF_SLOT_MAX_SECONDS` | `"900"` | — | agents/producer.py |
 | `RF_SLOT_ROTATE` | `"1"` | list, so a fixed order structurally starves the final slot (23:00 was empty every batch: it inherited the thinnest pool AND ran past the 90-min wall). Rotating  | agents/launch.py |
