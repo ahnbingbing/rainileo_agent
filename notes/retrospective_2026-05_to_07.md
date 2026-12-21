@@ -2202,8 +2202,14 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   넣었지만 launchd의 실행 형태(`script.py` vs `-m`)에서 import가 깨져 한 번도 안 돌았다; 코드가 돈다는 건 *그 실행 컨텍스트*에서
   확인하라 ③**클립-레벨 실패엔 클립-레벨 응답** — 파일 하나 없다고 컨셉 전체를 LLM으로 재생성하는 건 비용 폭증(self-heal이 그 reroll을
   "무비용"이라 오라벨한 건 비용=Seedance달러로만 봤기 때문; LLM 콜도 비용이다). cf [[D_streamguard]]·§6⑥(orphan)·[[mac_vm_asset_sync]]·
-  [[rf_selfheal_propose_cost]]. ★미해결(다음): *왜 로컬 Mac 파일까지 사라졌나* — 미러 안 된(=GCS 없는) 신선분을 prune이 지웠다면
-  verify-then-delete([[disk_space_management]]) 위반이므로, 그 삭제 경로를 확인해야 미러 고친 뒤에도 유령이 안 생긴다.
+  [[rf_selfheal_propose_cost]]. ★정정(12/21 후속, PD "슬랙은 엄마폰이라 소스가 달라·발행은 됐다"): 위 "launchd import 실패"는
+  **Mac**의 이야기지 프로덕션이 아니다. slack 프로덕션 인입은 **VM `slack_sync` cron**이고 `run_job.sh`가 `PYTHONPATH=$APP_DIR`를
+  줘 import·미러가 **정상**(그래서 엄마 영상이 발행됨, 검증 15/15 GCS). 진짜 근본은 **Mac이 *같은* slack을 중복 인입**하다 (PYTHONPATH
+  없어) 미러 실패→orphan 행 생성→`ingest_register`로 VM 전파→Mac이 레이스 이긴 클립은 VM이 dedup으로 자기 정상 업로드를 스킵→유령.
+  "왜 로컬 Mac 파일이 사라졌나"는 **red herring**이었다 — slack은 로컬이 임시 staging이고 GCS가 진짜라 로컬 삭제는 정상. 진짜 Fix=
+  **중복·유해한 Mac slack-sync launchd 비활성**(unload+`.plist.disabled`; VM이 slack 소유). ★추가 교훈: env가 갈리는 **중복 인입
+  경로**는 한쪽만 깨져도 export+dedup으로 되는 쪽을 막아 조용히 풀을 오염시킨다 — 중복은 없애거나 동일 env로; 그리고 "어느 호스트가
+  prod인지" 가정 말고 확인하라(Mac 로그만 보고 며칠 헤맸다; "발행은 됐다"가 반증).
 - **D_modelredirect. 업스트림 모델 리다이렉트는 에러 없는 다운그레이드다 — 모델 id를 명시 핀으로, 한 곳에(11/3)** —
   AI Studio가 `gemini-2.5-pro`를 2026-12-01부터 Flash로 **리다이렉트**한다. 호출은 계속 성공하므로 어떤 로그·게이트도 안
   울리는데, 캡션 VLM은 바로 그 Flash 약점(가려진 작은 레오 미검출·레오↔랴니 오독) 때문에 Pro로 올려둔 자리였다 — 리다이렉트가
