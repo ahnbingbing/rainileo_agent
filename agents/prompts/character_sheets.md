@@ -213,7 +213,7 @@ fur markings (especially Ryani's white patches). Text-only prompts lose markings
 
 | Character | Reference | Path |
 |-----------|-----------|------|
-| **공식 레퍼런스 (필수)** | 한복 입은 랴니+레오, PD 확정 | `assets/character_ref/official_ryani_leo.png` |
+| **공식 레퍼런스 (필수)** | 중립 스튜디오 투샷 — 정확한 마킹(랴니: 나이 그리즐 얼굴·흰 턱·넉넉한 흰 가슴·검은 다리/발, 발끝만 미세 흰색 / 레오: 오렌지 태비·흰 턱). PD 2026-12-22 한복본 교체 (구본 `_archive/official_ryani_leo_hanbok_legacy.png`) | `assets/character_ref/official_ryani_leo.png` |
 | 실사 레퍼런스 (보조) | 실제 사진 랴니+레오 | `assets/character_ref/photo_ref_both.png` |
 | Leo S1 baby | 2025-11 adoption, tiny kitten | `data/tmp/ref_leo_S1_baby.png` |
 | Leo S2 junior | 2026-01~02, growing kitten | `data/tmp/ref_leo_S2_junior.png` |

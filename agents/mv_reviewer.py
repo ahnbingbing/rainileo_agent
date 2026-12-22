@@ -31,6 +31,10 @@ def _on(name: str) -> bool:
     return os.getenv(f"MV_REVIEW_{name}", "1") != "0"
 
 
+def _fam_on(name: str) -> bool:
+    return os.getenv(f"MV_REVIEW_FAMILY_{name}", "1") != "0"
+
+
 def review(m: dict, *, past_themes: list[str] | None = None) -> dict:
     """Run the deterministic MV defect gates over a manifest. Returns a Giri-shaped report.
 
@@ -39,22 +43,36 @@ def review(m: dict, *, past_themes: list[str] | None = None) -> dict:
     (or worse), with a human-readable reason in report['issues']."""
     report: dict = {"점수": 10, "판정": "업로드", "issues": []}
 
-    if _on("DIVERSITY"):
-        P.check_rf_clip_diversity(m, report)
-    if _on("SETTING"):
-        P.check_rf_setting_grounding(m, report)
-    if _on("SYNC"):
-        P.check_caption_sync(m, report)
-    if _on("SOLOPET"):
-        P.check_solo_cut_foreign_pet(m, report)
-    if _on("SMILE"):
-        P.check_anthropomorphic_smile(m, report)
-    if _on("PACING"):
-        P.check_pacing(m, report)
-    if _on("VARIETY"):
-        P.check_scene_variety(m, report)
-    if _on("FRESHNESS"):
-        P.check_concept_freshness(m, past_themes, report)
+    # family_memory is a non-pet lane (real human photos). The pet gates INVERT here (we must NOT hold
+    # the subjects to a pet canon, and 'foreign pet' / 'smile' / RF-setting / clip-diversity are all
+    # about the pet lane's material), so they are skipped and the human-memory gates run instead. The
+    # generic timing gates (caption sync, pacing) apply to any MV and stay. Kill-switch MV_REVIEW_FAMILY_*.
+    if P.is_family_memory(m):
+        if _fam_on("FACEANCHOR"):
+            P.check_face_anchor_lock(m, report)
+        if _fam_on("COMPLETENESS"):
+            P.check_memory_lane_completeness(m, report)
+        if _on("SYNC"):
+            P.check_caption_sync(m, report)
+        if _on("PACING"):
+            P.check_pacing(m, report)
+    else:
+        if _on("DIVERSITY"):
+            P.check_rf_clip_diversity(m, report)
+        if _on("SETTING"):
+            P.check_rf_setting_grounding(m, report)
+        if _on("SYNC"):
+            P.check_caption_sync(m, report)
+        if _on("SOLOPET"):
+            P.check_solo_cut_foreign_pet(m, report)
+        if _on("SMILE"):
+            P.check_anthropomorphic_smile(m, report)
+        if _on("PACING"):
+            P.check_pacing(m, report)
+        if _on("VARIETY"):
+            P.check_scene_variety(m, report)
+        if _on("FRESHNESS"):
+            P.check_concept_freshness(m, past_themes, report)
 
     # The deterministic checks above read PROMPT TEXT — they catch a prompt that NAMES a defect but are
     # blind to what the model actually DREW. Two VLM layers SEE the pixels, split by cost/philosophy
@@ -65,19 +83,32 @@ def review(m: dict, *, past_themes: list[str] | None = None) -> dict:
     #     frame only) cannot see. This is the auto-catch for drift=#1 so PD is not the only eye. Review-level
     #     kill MV_REVIEW_I2V=0; the deeper MV_PHYSICS_GATE_I2V=0 (inside gate_i2v) also disables it. Cost is
     #     a few frames × a cheap vision call per rendered cut (MV_I2V_QC_FRAMES, default 4).
-    if _on("I2V"):
+    # The pet VLM layers hard-code the pet cast (pet fidelity / foreign-animal) and gate_i2v's cast
+    # dispatch, so they are WRONG for a human-photo MV. The family lane gets its own face-identity layer
+    # instead (below); the pet layers run only for the pet lanes.
+    if not P.is_family_memory(m):
+        if _on("I2V"):
+            try:
+                _vlm_i2v_checks(m, report)
+            except Exception as e:  # noqa: BLE001
+                log.warning("mv_reviewer i2v VLM layer failed (non-fatal): %s", e)
+        # (b) per-still pixel layer — OPT-IN (MV_REVIEW_VLM=1). Reads EVERY still (grown tail, too-thick
+        #     blaze, CGI look, foreign animal, canonical prop/set drift — the arXiv star-shaped verify step).
+        #     Heavier (one call per still), so reserved for when the still-level pixel check is wanted.
+        if _on("VLM") and os.getenv("MV_REVIEW_VLM", "0") == "1":
+            try:
+                _vlm_still_checks(m, report)
+            except Exception as e:  # noqa: BLE001
+                log.warning("mv_reviewer VLM still layer failed (non-fatal): %s", e)
+    # Family face-identity layer — OPT-IN (MV_REVIEW_FAMILY_VLM=1). The pixel mirror of the deterministic
+    # face-anchor lock: samples each RENDERED family clip and asks whether the real person survived (vs a
+    # drifted/redrawn/warped face — HUMAN_FACE_CHECKS). The deterministic gate guarantees the SETUP (ref +
+    # identity_refs); this verifies the RESULT. Heavier (a vision call per cut) so off by default.
+    elif _fam_on("VLM") and os.getenv("MV_REVIEW_FAMILY_VLM", "0") == "1":
         try:
-            _vlm_i2v_checks(m, report)
+            _vlm_family_face_checks(m, report)
         except Exception as e:  # noqa: BLE001
-            log.warning("mv_reviewer i2v VLM layer failed (non-fatal): %s", e)
-    # (b) per-still pixel layer — OPT-IN (MV_REVIEW_VLM=1). Reads EVERY still (grown tail, too-thick blaze,
-    #     CGI look, foreign animal, canonical prop/set drift — the arXiv star-shaped verify step). Heavier
-    #     (one call per still), so reserved for when the still-level pixel check is explicitly wanted.
-    if _on("VLM") and os.getenv("MV_REVIEW_VLM", "0") == "1":
-        try:
-            _vlm_still_checks(m, report)
-        except Exception as e:  # noqa: BLE001
-            log.warning("mv_reviewer VLM still layer failed (non-fatal): %s", e)
+            log.warning("mv_reviewer family face VLM layer failed (non-fatal): %s", e)
 
     report["최종_결정"] = report["판정"]
     n = len(report["issues"])
@@ -178,3 +209,46 @@ def _vlm_i2v_checks(m: dict, report: dict) -> None:
         P._cap(report, 5, "i2v 모션 드리프트(심각) — " + " · ".join(highs[:6]))
     elif meds:
         P._cap(report, 6, "i2v 모션 드리프트 — " + " · ".join(meds[:6]))
+
+
+# ── family_memory face-identity VLM layer (opt-in; the pixel mirror of check_face_anchor_lock) ─────
+_FAMILY_CAST = ("the real human person/people shown in the SOURCE PHOTO this clip animates — real "
+                "photographic humans, NOT redrawn, NOT cartoon, NOT CGI")
+
+
+def _vlm_family_face_checks(m: dict, report: dict) -> None:
+    """Read-only inspection of each RENDERED family clip for HUMAN-face drift — did the real person
+    survive the motion, or did Seedance redraw / warp them, add a stranger, or turn the photo into a
+    painting? Runs agents.mv_physics_gate.inspect_i2v with classes=() (NO pet checks) + HUMAN_FACE_CHECKS,
+    the human analogue of _vlm_i2v_checks. The deterministic check_face_anchor_lock guarantees the SETUP
+    (real_photo still + ref/interp + identity_refs); this verifies the RESULT in the pixels. HIGH (a face
+    became a different person, a melted/doubled face, a cartoon redraw, an added/removed person) → cap 5;
+    MEDIUM → cap 6. Opt-in because it is a vision call per cut."""
+    from agents import mv_physics_gate as G
+    from agents.mv_producer import ROOT
+
+    highs: list[str] = []
+    meds: list[str] = []
+    for c in m.get("cuts", []):
+        if c.get("cut_type") == "rf" or c.get("still_strategy") == "real_footage":
+            continue   # real video of the real people — nothing regenerated to drift
+        rel = (c.get("render") or {}).get("mp4")
+        if not rel:
+            continue
+        mp4 = rel if os.path.isabs(rel) else str(ROOT / rel)
+        if not os.path.exists(mp4):
+            continue
+        intended = (c.get("action") or c.get("caption", {}).get("ko") or "").strip()
+        verdict = G.inspect_i2v(mp4, intended=intended, classes=(), cast=_FAMILY_CAST,
+                                extra_checks=P.HUMAN_FACE_CHECKS)
+        for a in verdict.get("anomalies", []):
+            sev = (a.get("severity") or "").lower()
+            issue = f"{c['tag']}: {a.get('issue', '')}"
+            if sev == "high":
+                highs.append(issue)
+            elif sev == "medium":
+                meds.append(issue)
+    if highs:
+        P._cap(report, 5, "얼굴 정체성 드리프트(심각) — " + " · ".join(highs[:6]))
+    elif meds:
+        P._cap(report, 6, "얼굴 정체성 드리프트 — " + " · ".join(meds[:6]))

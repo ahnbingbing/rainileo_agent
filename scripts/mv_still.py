@@ -37,11 +37,14 @@ LEO = ("a photorealistic orange tabby cat — dark M-stripe forehead, cream chee
        "chartreuse yellow-green eyes, pink nose, one orange cat tail")
 RYA = ("a photorealistic small black FEMALE French bulldog, NO TAIL — compact healthy build (not "
        "whippet-thin, not stocky-broad), flat brachycephalic face, smooth upright bat ears with no fur "
-       "tufts. Her white markings match the real dog in the reference photo: a white blaze up the muzzle, "
-       "a white chin, and a CLEAR GENEROUS white chest bib (a real, prominent chest marking — do NOT "
-       "shrink it to a thin sliver), and only SMALL white toe tips (NOT large white socks, NOT fully "
-       "white feet or paws — her legs and feet are mostly black with just a little white at the toes); "
-       "the white stays on the chest and does not spread onto the nape, shoulders, or back, which are solid black")
+       "tufts. She is an OLDER dog; her markings match the real reference photo: her muzzle and lower "
+       "face carry a SUBTLE scattered grey-and-white AGE GRIZZLE (fine salt-and-pepper flecking around "
+       "the muzzle and between the eyes — NOT a bold solid white blaze, NOT a clean white stripe; "
+       "understated and consistent shot to shot), a white chin, and a CLEAR GENEROUS white chest bib (a "
+       "real, prominent chest marking — do NOT shrink it to a thin sliver); her legs and paws are "
+       "essentially BLACK with only a FAINT touch of age-white at the very toe-tips (barely there — NOT "
+       "white socks, NOT white feet, NOT bright white paws); the white/grizzle stays on muzzle-chin-chest "
+       "and does not spread onto the nape, shoulders, back, or legs, which are solid black")
 # Ryani anatomy guard (§6): she is spayed female — gpt-image must not add male anatomy on splay/belly poses.
 RYA_ANAT = "Ryani's underbelly is smooth featureless black fur, no genitalia."
 # Cat-tail continuity guard: gpt-image renders Leo's tail as a SEPARATE floating object or drapes it on
@@ -232,6 +235,18 @@ def gen_still(cut: dict, out_dir: Path, *, size: str = "1024x1536", style: str |
     `scene_setting` = this cut's scene location/time-of-day (kept coherent across the scene).
     `motion_anchor` = the PREVIOUS cut's ending frame (P2): added as the LAST ref so pose/position flow
     across the boundary while identity stays on the character refs. Opt-in (MV_BOUNDARY_ANCHOR=1)."""
+    # family_memory: still_strategy='real_photo' means the still IS the real source photograph — there is
+    # NOTHING to generate (regenerating would REDRAW the real parents, the one thing this lane forbids;
+    # agents.mv_principles family brief §1). The driver has already set cut['still']['path'] to the real
+    # (preprocessed) photo, so just return it; i2v ref mode animates it with the face-crop identity anchor.
+    if (cut.get("still_strategy") or "") == "real_photo":
+        existing = (cut.get("still") or {}).get("path")
+        if existing:
+            p = Path(existing if Path(existing).is_absolute() else str(ROOT / existing))
+            if p.exists():
+                return p
+        raise SystemExit(f"cut {cut.get('tag')} is real_photo but has no still.path set (driver must "
+                         f"preprocess the source photo and set cut['still']['path'])")
     from openai import OpenAI
     client = OpenAI()
     refs, _ = _refs_and_identity(cut.get("subject", "both"), cut.get("roster"))

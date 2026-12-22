@@ -36,8 +36,10 @@ log = logging.getLogger("scripts.mv_render")
 # (PD frame-QC: Ryani's markings thickened in the i2v even though the still was clean). Mirror the
 # still-prompt lesson: don't re-describe what the image shows; lock it to preserve.
 LOCK_RYANI = ("Keep the small black French bulldog exactly as she already appears in the image — flat "
-              "bat-eared face, tailless with a short smooth rounded rear; her white markings stay exactly "
-              "as fine and small as they are in the image.")
+              "bat-eared face, tailless with a short smooth rounded rear; she is a FEMALE dog whose "
+              "underbelly stays smooth featureless black fur with NO visible genitalia of any kind; her "
+              "white markings stay exactly as fine and small as they are in the image. She stays on all "
+              "four paws (she does not stand up on two legs).")
 # Cat-tail continuity (i2v): Seedance can detach Leo's orange tail into a separate floating shape as it
 # animates. Positive-phrase the fix (Seedance negation-averse): his tail stays attached as ONE connected
 # part of his body.
@@ -47,8 +49,9 @@ LOCK_LEO = ("Keep the orange tabby cat exactly as he already appears in the imag
             f"chartreuse eyes; {_LEO_TAIL_I2V}.")
 LOCK_BOTH = ("Keep both animals exactly as they already appear in the image. The orange tabby cat: "
              + _LEO_TAIL_I2V + ". The small black French bulldog: bat ears, tailless with a short smooth "
-             "rounded rear, her white markings staying exactly as fine and small as in the image. Both "
-             "animals stay comparable in size.")
+             "rounded rear, a FEMALE dog whose underbelly stays smooth featureless black fur with NO "
+             "visible genitalia of any kind, her white markings staying exactly as fine and small as in "
+             "the image. Both animals stay comparable in size.")
 # Distance-aware lock for WS/aerial: at that scale the detailed marking lock backfires — Seedance
 # ENLARGES the named white blaze/chest and splits the "swaying tail" into a separate floating/under-car
 # shape (PD frame-QC: thick WS markings + detached tail at 47-49s). So mirror the still's WS _FRAMING
@@ -168,6 +171,17 @@ def motion_prompt(cut: dict, fast: bool = True) -> str:
         cam += " Keep a constant focal length so only the stated camera move happens."
     if not motion.endswith((".", "!")):
         motion += "."
+    # family_memory: the subjects are REAL PEOPLE from the source photograph, not pets. The pet lock and the
+    # "set of animals" preserve clause are WRONG (they name animals/fences into a human photo) — swap in a
+    # human identity-preservation clause so Seedance holds each real face for the whole clip (the lane's
+    # whole point; agents.mv_principles family brief §1). Positive-phrased (negation-averse model).
+    if cut.get("identity_refs"):
+        preserve = ("The photograph already shows the real people exactly as they are. Animate only gentle "
+                    "natural life — soft breathing, hair and clothing stirring in the breeze, a faint warm "
+                    "shift of expression — while EVERY person's face stays EXACTLY the same real individual, "
+                    "unchanged in identity, age, and features. The number of people stays the same and the "
+                    "background stays stable; it remains a real photograph, never redrawn or cartoonised.")
+        return f"{motion} {cam} {preserve}".strip().replace("  ", " ")
     # Inserts are detail shots of an object only — say so positively (Seedance is negation-averse) so
     # it animates the object, not a conjured subject.
     insert_framing = "This is a detail shot of the object only. " if (cut.get("shot_size") or "").strip().lower() == "insert" else ""
@@ -189,8 +203,19 @@ def _i2v_ref_images(cut: dict, still_p: str) -> list[str]:
     the FIRST reference image (a soft scene/pose anchor), then the per-entity CANONICAL character photos
     (leo_real/ryani_real2/taepoong_canonical, resolved from the cut's subject) as IDENTITY anchors — so
     the model holds each character for the WHOLE clip, not just frame 1 (fixes mid-clip drift / the wrong
-    animal getting summoned). Star-shaped (every cut → the same canonical photos, never a chain)."""
+    animal getting summoned). Star-shaped (every cut → the same canonical photos, never a chain).
+
+    family_memory lane: a cut carries its OWN identity_refs (face crop(s) from the SAME source photo it
+    animates — the real parents, per-era, never a global canon). Those REPLACE the pet canonical refs so
+    the human face is held to the real photo, not a pet library (agents.mv_principles family brief §1-2)."""
     refs = [still_p]
+    own = cut.get("identity_refs") or []
+    if own:
+        for r in own:
+            rp = r if Path(r).is_absolute() else str(ROOT / r)
+            if rp not in refs and Path(rp).exists():
+                refs.append(rp)
+        return refs[:9]
     try:
         from scripts.mv_still import _refs_and_identity
         char_refs, _ = _refs_and_identity(cut.get("subject", "both"), cut.get("roster"))
@@ -207,7 +232,12 @@ def _is_drift_prone(cut: dict) -> bool:
     """A cut where identity drift is the real risk → worth ref mode's identity-conditioning (even at the
     cost of composition crispness). Deterministic: MULTI-SUBJECT (2+ pets in one frame = hardest identity,
     the solo-WS-lock / wrong-animal class) OR a per-MV-declared GUEST character (driver sets drift_prone —
-    e.g. Taepoong, who has no reliable real footage, unlike the core Ryani/Leo). Easy solo core cuts → i2v."""
+    e.g. Taepoong, who has no reliable real footage, unlike the core Ryani/Leo). Easy solo core cuts → i2v.
+
+    family_memory: a real human face is ALWAYS drift-prone — a face that shifts mid-clip reads as a
+    different person — so any cut carrying identity_refs (face crops) is drift-prone regardless of subject."""
+    if cut.get("identity_refs"):
+        return True
     if cut.get("drift_prone"):
         return True
     s = (cut.get("subject") or "").lower()
@@ -227,7 +257,11 @@ def _i2v_mode(cut: dict) -> str:
         if explicit == "interp" and os.getenv("MV_I2V_INTERP", "1") == "0":
             return "i2v"                                     # interp kill (A2) → i2v
         return explicit
-    if not ref_off and os.getenv("MV_I2V_REF_AUTO", "0") == "1" and _is_drift_prone(cut):
+    # Pet lane: ref only when MV_I2V_REF_AUTO=1 (opt-in cost policy). family_memory: a cut carrying its own
+    # identity_refs (face crops of the real parents) ALWAYS auto-refs — the human-face lock is not optional
+    # (agents.mv_principles.check_face_anchor_lock enforces it). MV_I2V_REF_MODE=0 still force-kills all ref.
+    if not ref_off and _is_drift_prone(cut) and (
+            cut.get("identity_refs") or os.getenv("MV_I2V_REF_AUTO", "0") == "1"):
         return "ref"
     return "i2v"
 

@@ -74,6 +74,50 @@ MV_PRINCIPLES = """\
 """
 
 
+# The family_memory brief (profile='family_memory'): a bespoke MV of REAL human photos — the parents'
+# old travel photos, now with Ryani/Leo. Everything above is the PET lane; this REPLACES it for this
+# profile (generators inject THIS, not MV_PRINCIPLES). The axis flips: pets are AI characters we hold
+# to a canon; parents are real people we must NOT redraw. So the whole brief is organized around one
+# imperative — preserve the real person — and the pet gates do not apply.
+MV_PRINCIPLES_FAMILY = """\
+★가족 메모리 MV 원칙 (실제 사람 사진 — 부모님의 옛 여행, 지금은 랴니·레오와. 펫 원칙 대신 이걸 지켜라):
+
+1. 얼굴은 늘 "진짜 그분들" — 미화된 가상 인물로 바꾸지 마라.
+   왜: 피사체가 실존하는 부모님이고, 이 MV의 심장은 "저게 진짜 엄마 아빠야"의 인식이다. 얼굴을 닮은
+   가상 인물로 regen하면(더 잘생기게·곱게) 그 인식이 깨져 소중함이 사라진다.
+   엔진: **Fal Kling i2v**로 애니메이션한다 — Kling은 실인물 사진을 받아 얼굴·시대감을 보존하며 모션을
+   준다(Seedance는 실인물을 정책 거부해 못 쓴다). 얼굴 크롭(face_refs)은 생성 ref가 아니라 VLM 정체성
+   **검증**용이다.
+   어떻게: 컷의 still은 둘 중 하나다 — ① **실제 사진 그대로**(still_strategy='real_photo', 그 사진을 그대로
+   Kling에 넣어 바람·숨결·손짓만 더함) ② 사진이 없는 **상상의 기억**(still_strategy='synth_memory': 기차+계란
+   같은 장면을 gen_still_multiref로 **부모님 얼굴을 레퍼로 고정**해 합성 → Kling). 얼굴 교체 regen
+   (av_ref_lock 등)은 금지.
+
+2. 세대별 얼굴은 섞지 마라.
+   왜: 젊은 날과 지금은 같은 사람이라도 얼굴이 다르다. 한 시대의 얼굴로 다른 시대를 덮으면 시대가 뭉개진다.
+   어떻게: 각 컷은 그 시대의 소스(실사진) 또는 그 시대 얼굴을 레퍼로 합성한다. 젊은 날 컷엔 젊은 얼굴,
+   지금 컷엔 지금 얼굴.
+
+3. 메모리레인은 도착으로 닫아라.
+   왜: "그땐 그랬는데… 벌써"는 상승(과거)→도착(현재)의 약속이다. 과거만 늘어놓고 끝나거나 과거로 후퇴하며
+   끝나면 '갑자기 끝난' 미완결이 된다(라이브 7H8PVXzIuEg 교훈).
+   어떻게: 컷마다 era('past'|'present'). 과거 컷이 있으면 시퀀스는 **현재(지금의 두 분, 랴니·레오와)로 도착**해
+   닫는다. 삼남매·손녀·함미하비는 화면 컷이 아니라 **가사로** 세월을 압축한다.
+
+4. 시대는 있는 그대로 — 지어내지 마라.
+   왜: 재료-진실. 기차·계란·겨울 동해의 질감은 그 시절 그대로일 때 울림이 있다. 없던 소품/장면을 더하면 가짜다.
+   어떻게: 사진에 있는 것만 움직인다. 시대 보정(현대화·과장) 금지. 연도/장소 라벨은 사실만(예: "1983, 동해").
+
+5. 캡션은 한국어, 관조적 내레이터.
+   왜: 가족 소장용. 1인칭 펫-보이스나 설명조가 아니라, 담담히 지켜보는 회상이 감정을 전한다.
+   어떻게: 짧은 한국어 한 줄, "그땐 그랬는데… 벌써." 톤. 곡의 보컬 타임에 싱크(원칙 공통).
+
+6. 곡은 7080 포크 / 대학가요제 질감 — 실제로 듣고 그라운딩.
+   왜: '대학가요제'를 지레짐작하면 뽕짝·색소폰으로 샌다(아모르파티 실패). 따뜻한 통기타+담백한 보컬이 핵심.
+   어떻게: 레퍼 음원을 실제로 분석해 BPM·악기·분위기를 잡고 생성한다. 최종 take는 PD 승인(human-in-the-loop).
+"""
+
+
 # ── VLM still-inspector checks (the PIXEL-level mirror of principles 3/4/8) ────────────
 # The deterministic check_* gates read PROMPT TEXT; they catch a prompt that NAMES a defect
 # (both pets in a solo cut, "smile"). They are blind to a model that DREW the defect despite a
@@ -343,3 +387,85 @@ def check_concept_freshness(m: dict, past_themes: list[str] | None, report: dict
         if overlap >= 0.5:
             _cap(report, 6, f"컨셉 신선도 — 과거 MV와 모티프 과다중첩({overlap:.0%}): '{pt[:30]}'")
             return
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════
+# family_memory profile — a NON-pet MV lane for real family photos (PD 2026-12-16)
+# ══════════════════════════════════════════════════════════════════════════════════════
+# A bespoke MV of REAL human photographs (the parents' old travel photos → now with Ryani/Leo).
+# The pet lane's whole value — AI characters held to a canonical appearance — INVERTS here: the
+# subjects are real people whose faces must NOT be regenerated. So the pet gates (foreign-pet,
+# anthropomorphic-smile, pet marking fidelity, RF setting-grounding) are OFF for this profile
+# (mv_reviewer skips them when m['profile']=='family_memory') and these human-memory gates run
+# instead. The guarantee PD asked for ("얼굴 따서 기준으로, 흔들리지 않게") is DETERMINISTIC:
+# every animated photo must carry an identity anchor and ref/interp i2v, enforced in code — the
+# VLM face layer only VERIFIES the result (giri-update: deterministic beats trusting the LLM).
+
+
+def is_family_memory(m: dict) -> bool:
+    """True when the manifest is a real-human family MV (pet gates off, human gates on)."""
+    return (m.get("profile") or "").lower() == "family_memory"
+
+
+# VLM face-identity checks (the PIXEL mirror of the deterministic face-anchor lock) — fed to
+# mv_physics_gate.inspect_still/inspect_i2v with classes=() so NO pet check runs. These see what the
+# deterministic gate cannot: whether the RENDERED pixels kept the real person, or the model redrew
+# them. Phrased like the pet fidelity list — concrete, UNINTENDED-only, identity-anchored to the
+# source photo (never asserting from absence).
+HUMAN_FACE_CHECKS = [
+    "a person's FACE has drifted to a DIFFERENT PERSON than the source photo — changed face shape, "
+    "features, apparent age, or identity. The face must stay the SAME real person shown in the source "
+    "photo. Flag only a clear identity change, not lighting/angle/expression differences",
+    "a human face is WARPED, melted, smeared, doubled, or has added/missing/duplicated features "
+    "(an extra eye, a distorted mouth, a collapsed nose) — AI distortion of a real face",
+    "the image reads as an AI-generated PAINTING / cartoon / 3D REDRAW of the people instead of their "
+    "REAL photograph gently brought to life (the real photo's grain/era/skin must be preserved)",
+    "a person who was NOT in the source photo has been added, or one of the real people has vanished / "
+    "been replaced",
+]
+
+
+_FAMILY_STILL_OK = ("real_photo", "synth_memory")
+
+
+def check_face_anchor_lock(m: dict, report: dict) -> None:
+    """THE family-lane guarantee (PD 2026-12-16): the parents' faces must stay the REAL people — never
+    replaced by an idealised AI character (the regen→Seedance 'A-path' PD rejected: a prettier stranger).
+    Every animated cut's still must be one of:
+      • 'real_photo'    — the actual source photograph, animated as-is (faithful; the authentic default).
+      • 'synth_memory'  — an IMAGINED scene with no source photo (the train+eggs), generated with the
+                          parents' real faces LOCKED as identity references (gen_still_multiref). Allowed
+                          because identity is anchored to them, not invented; the VLM face layer verifies it.
+    Anything else (e.g. 'av_ref_lock', a from-scratch character regen) REPLACES the real faces → capped.
+
+    Engine note: the family lane renders with Kling i2v (Fal), which ACCEPTS real-person photos and holds
+    identity natively on a short clip — unlike Seedance, which 400s on real people. So this no longer
+    demands a Seedance ref/interp mode; the face crops (face_refs.py) feed the VLM identity CHECK, not a
+    generation ref. Real-video cuts (cut_type=='rf', the Ryani/Leo clips) carry no regen risk and are skipped."""
+    replaced: list[str] = []
+    for c in m.get("cuts", []):
+        if c.get("cut_type") == "rf" or c.get("still_strategy") == "real_footage":
+            continue
+        if (c.get("still_strategy") or "") not in _FAMILY_STILL_OK:
+            replaced.append(c.get("tag", "?"))
+    if replaced:
+        _cap(report, 3, f"얼굴 재생성/교체 위험 — {', '.join(replaced)}: 실사진('real_photo') 또는 얼굴 고정 "
+                        f"합성('synth_memory')만 허용. 부모님을 닮은 가상 인물로 바꾸면(av_ref_lock 등) 안 된다")
+
+
+def check_memory_lane_completeness(m: dict, report: dict) -> None:
+    """Memory-lane MVs PROMISE arrival (rf_memory_lane_completeness — the 7H8PVXzIuEg '갑자기 끝남' /
+    past→retreat failure). If the cuts span the past, the sequence must ARRIVE in the present, not end
+    on an older-era beat. Each cut carries era in ('past','present'); a manifest that plants a past and
+    then ends 'past' reads as a dangling, uncompleted memory. Deterministic: the LAST non-rf-less cut's
+    era must be 'present' when any 'past' cut exists. (A purely-present or purely-past montage with no
+    rise is exempt — the cap fires only on an un-closed rise.)"""
+    eras = [(c.get("tag", "?"), (c.get("era") or "").lower()) for c in m.get("cuts", [])]
+    known = [(t, e) for t, e in eras if e in ("past", "present")]
+    if not known:
+        return
+    has_past = any(e == "past" for _, e in known)
+    has_present = any(e == "present" for _, e in known)
+    if has_past and has_present and known[-1][1] != "present":
+        _cap(report, 6, f"메모리레인 미완결 — 과거→현재 상승인데 마지막 컷({known[-1][0]})이 과거로 끝남. "
+                        f"현재(지금의 두 분/랴니·레오)로 도착해 닫아라")

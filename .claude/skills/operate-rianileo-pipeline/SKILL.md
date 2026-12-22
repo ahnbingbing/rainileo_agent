@@ -26,6 +26,28 @@ operations. **Read these first, every session:**
 When you finish a meaningful unit of work, log one line:
 `from agents.progress_log import log_progress; log_progress('CLI', '<one line>')`.
 
+## 0. ★ BEFORE spending money on generation — check first (HARD RULE)
+
+Seedance, fal.ai, Suno, Veo, nano-banana all **cost money per call**. Before firing
+ANY paid generation, STOP and check the accumulated knowledge + existing assets.
+PD's rule: "돈 쓰기 전에는 무조건 기존 지식·교훈·코드·자산 다 확인." Skipping this
+burns money re-solving solved problems and re-rendering assets that already exist.
+
+**Checklist before a paid render/generation:**
+1. **Read the relevant knowledge FIRST** — `notes/mv_agent_feedback_log.md` (§8 hard
+   requirements, §8.5 captions, §8.8 model fallback, §8.9 anatomy), `notes/sora2_motion_lessons.md`
+   (dual-subject motion, camera moves, no emphasis-stacking, no em-dash, `scripts/check_motion.sh`),
+   `notes/proven_motion_prompts.json`, the concept doc (e.g. `notes/mv_tango_4concepts.md`), and the
+   MV memories. Apply the verified patterns — don't re-derive them by trial.
+2. **Reuse existing assets** — list what's already rendered (`cuts/`, `refs/`, `_archive_*`). Never
+   regenerate a cut/still that already exists and is good. Well-made assets are NOT disposable.
+3. **Can editing do it instead of a new render?** — pacing/energy via **faster playback + shorter
+   cuts** (beat-cut existing footage); mood via a **post filter** (fal.ai v2v restyle `scripts/_fal_v2v.py`
+   / ffmpeg grade) applied ONCE at the end — not by re-rendering every cut. Speed-ramp + short cuts +
+   one mood pass beats a full re-render.
+4. **Version, never overwrite** (§7) — unique filenames; archive; copy approved → `LOCKED/`.
+5. Only then spend. Sample 1 → confirm → batch.
+
 ## 1. Pick the lane
 
 Decide the lane BEFORE writing any code (see CLAUDE.md "Three content-style lanes"):
