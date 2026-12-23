@@ -28,11 +28,20 @@ from agents.mv_principles import MV_PRINCIPLES
 log = logging.getLogger("agents.mv_songwriter")
 
 # §2.0 vocal buckets → Suno-safe timbre descriptors (artist names are rejected by Suno).
+# ★Casting rubric (PD, 영속): the bucket = a real artist's voice, descriptors DERIVED from analyzing
+# their actual vocal (librosa register/brightness/energy — [[reference_analysis_must_be_actual_media]]),
+# NOT reputation. cute_female=이수현(AKMU) · sultry_female=화사 · cute_male=초기 이찬혁(AKMU 다이노소어기)
+# · mature_male=요즘 이찬혁. Analysis (data/tmp/voc_cast): 초기 이찬혁 bright~2709/airy/energetic,
+# 요즘 이찬혁 bright~1517 (확 어두워짐)/warm; 이수현 clear/low-energy/controlled, 화사 belted/high-energy/husky.
 VOCAL_BUCKETS = {
-    "cute_male": "young-adult male, mid-range, clear, bright, full, playful, earnest, boyish, smooth, crisp",
-    "mature_male": "male tenor, warm, clear, bright, emotional, expressive, earnest, smooth, rich, deeper mature tone",
-    "cute_female": "clear, pure, bright, sweet, warm, youthful, tender, earnest, smooth female vocal",
-    "sultry_female": "powerful female vocal, husky, smoky, sultry, soulful, rich, full, belted, confident, sexy edge",
+    "cute_male": "young-adult male, bright and clear with an airy forward tone, boyish and earnest, crisp, "
+                 "light folk-pop timbre, youthful and energetic, a touch nasal-bright",
+    "mature_male": "male, warm and DARK-toned (not airy), rich and rounded with a soft emotive rasp, deeper "
+                   "and intimate, textured, soulful, mature",
+    "cute_female": "clear, pure, airy and bright female vocal, gentle and controlled (not belted), youthful, "
+                   "tender, warm, sweet, effortless",
+    "sultry_female": "powerful female vocal, husky and smoky with a bright airy top, belted and confident, "
+                     "soulful, full, high-energy, sultry edge",
 }
 
 

@@ -163,7 +163,27 @@ def build_prompt(cut: dict, style: str | None = None, canonical: bool = False,
         scene = f"SCENE: {scene_setting.strip()}."
     world = (style or "").strip()
     head = "Edit the reference photos into one new cinematic still."
-    exclude = "EXCLUDE: no humans, no hands, no people, no text, no watermark."
+    # ★Street-musical lane (opt-in per cut): allow a bustling human/cat CROWD and light ANTHROPOMORPHISM
+    # (pets standing / working / performing on two legs, clothed, using props/tools) — the pet-MV default
+    # forbids humans and enforces four-legged animals-only, which is wrong for a working-street / stage
+    # story. Kill-switch MV_ALLOW_CROWD / MV_ANTHRO. Identity / markings / anatomy guards still hold.
+    crowd = bool(cut.get("allow_crowd")) and os.getenv("MV_ALLOW_CROWD", "1") != "0"
+    anthro = bool(cut.get("anthro")) and os.getenv("MV_ANTHRO", "1") != "0"
+    exclude = ("EXCLUDE: no text, no watermark." if crowd
+               else "EXCLUDE: no humans, no hands, no people, no text, no watermark.")
+    physics = PHYSICS
+    if crowd:
+        physics = physics.replace("The frame contains only the animals named above. ", "")
+    if anthro:
+        physics = physics.replace(
+            "Both pets rest naturally on solid ground; obey gravity, nothing floats or merges into the background or props.",
+            "The named pet(s) may STAND, WALK, GESTURE and WORK UPRIGHT on two legs like a charming "
+            "anthropomorphic storybook character — wearing clothes and holding props / tools / instruments — "
+            "while keeping their REAL photographic face, fur, exact markings, proportions and identity (a real "
+            "animal, never a cartoon); exactly one clean body each, obeying gravity.")
+    crowd_clause = ("BACKGROUND: a genuinely BUSTLING festive crowd fills the street / market — many "
+                    "bundled-up pedestrians and stray cats, busy foot traffic (the named pet(s) stay the clear "
+                    "foreground subjects)." if crowd else "")
 
     if is_insert:
         parts = [head, scene, (f"SHOT — {framing}" if framing else ""),
@@ -183,8 +203,8 @@ def build_prompt(cut: dict, style: str | None = None, canonical: bool = False,
              (_REAR_CAMERA if rear else ""),
              (f"ACTION: {detail}." if detail else ""), cont,
              f"KEEP SUBJECTS (preserve from the reference photos): {identity}",
-             (f"KEEP WORLD: {world}" if world else ""),
-             (CANONICAL_LOCK if canonical else ""), PHYSICS, exclude, (photo_style or PHOTO)]
+             (f"KEEP WORLD: {world}" if world else ""), crowd_clause,
+             (CANONICAL_LOCK if canonical else ""), physics, exclude, (photo_style or PHOTO)]
     return " ".join(p for p in parts if p)
 
 
