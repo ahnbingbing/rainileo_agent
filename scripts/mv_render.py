@@ -327,8 +327,9 @@ def render_cut(cut: dict, out_dir: Path, *, seconds: int = 5, fast: bool = True,
 
 
 def render_manifest(m: dict, *, only: set | None = None, progress_cb=None, fast: bool = True) -> dict:
-    from agents.mv_producer import ROOT as PROOT, mv_dir, cut_needs_render, save_manifest
+    from agents.mv_producer import ROOT as PROOT, mv_dir, cut_needs_render, save_manifest, stamp_wardrobe
     out_dir = mv_dir(m["slug"]) / "cuts"
+    stamp_wardrobe(m)  # §8.12 lockstep: concept wardrobe_lock → cut['wardrobe'] on clothed cuts → i2v lock
     for c in m["cuts"]:
         if c.get("still_strategy") == "real_footage":
             continue  # RF cut — trimmed from real footage at assemble, no Seedance

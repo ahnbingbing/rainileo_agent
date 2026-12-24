@@ -189,6 +189,36 @@ def file_hash(path: str | Path) -> str | None:
     return "sha256:" + h.hexdigest()
 
 
+def _compose_wardrobe(wl: dict | None) -> str:
+    """Concept-level wardrobe_lock {leo, ryani} (§8.12) → one outfit phrase for the still/i2v wardrobe
+    lock. Only the named pets' outfits, joined; empty if neither is set."""
+    wl = wl or {}
+    parts = []
+    if wl.get("leo"):
+        parts.append(f"the cat in {wl['leo']}")
+    if wl.get("ryani"):
+        parts.append(f"the dog in {wl['ryani']}")
+    return " and ".join(parts)
+
+
+def stamp_wardrobe(m: dict) -> dict:
+    """Lockstep (§8.12): stamp cut['wardrobe'] onto every CLOTHED (anthro) cut from the concept-level
+    wardrobe_lock {leo, ryani} so BOTH the still (mv_still.build_prompt) and the i2v (mv_render.
+    motion_prompt) lock the SAME outfit — the wardrobe stops being an orphan field only a scratch driver
+    set. An explicit per-cut cut['wardrobe'] always wins. No-op when wardrobe_lock is empty or the
+    MV_WARDROBE_LOCK / MV_ANTHRO kill-switches are off, and on undressed (non-anthro) daily-style cuts."""
+    import os as _os
+    if _os.getenv("MV_WARDROBE_LOCK", "1") == "0" or _os.getenv("MV_ANTHRO", "1") == "0":
+        return m
+    composed = _compose_wardrobe(m.get("wardrobe_lock"))
+    if not composed:
+        return m
+    for c in m.get("cuts", []):
+        if not c.get("wardrobe") and c.get("anthro"):
+            c["wardrobe"] = composed
+    return m
+
+
 def cut_needs_render(cut: dict) -> bool:
     """Deterministic §8.3 rule: re-render IFF the still changed or the cut is flagged
     render-dirty. A good cut is NEVER silently regenerated (that produced the §8.13-④

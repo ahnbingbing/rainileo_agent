@@ -175,10 +175,15 @@ def build_prompt(cut: dict, style: str | None = None, canonical: bool = False,
     if crowd:
         physics = physics.replace("The frame contains only the animals named above. ", "")
     if anthro:
+        # §8.12 lockstep: if the cut carries a wardrobe (stamped from the concept wardrobe_lock, or set
+        # explicitly), name the EXACT outfit here so the still renders the SAME clothes the i2v locks —
+        # else it falls back to generic "clothes" and the outfit drifts cut-to-cut.
+        wear = cut.get("wardrobe")
+        wear_clause = (f"wearing {wear}" if wear else "wearing clothes") + " and holding props / tools / instruments"
         physics = physics.replace(
             "Both pets rest naturally on solid ground; obey gravity, nothing floats or merges into the background or props.",
             "The named pet(s) may STAND, WALK, GESTURE and WORK UPRIGHT on two legs like a charming "
-            "anthropomorphic storybook character — wearing clothes and holding props / tools / instruments — "
+            f"anthropomorphic storybook character — {wear_clause} — "
             "while keeping their REAL photographic face, fur, exact markings, proportions and identity (a real "
             "animal, never a cartoon); exactly one clean body each, obeying gravity.")
     crowd_clause = ("BACKGROUND: a genuinely BUSTLING festive crowd fills the street / market — many "
@@ -468,7 +473,8 @@ def main() -> int:
             and c.get("still_strategy") != "real_footage"]
     if not todo:
         ap.error("--only <tags> or --all or --contact (no AV cuts matched)")
-    from agents.mv_producer import save_manifest, file_hash
+    from agents.mv_producer import save_manifest, file_hash, stamp_wardrobe
+    stamp_wardrobe(m)  # §8.12 lockstep: concept wardrobe_lock → cut['wardrobe'] so clothed stills name the exact outfit
     done = []
     for c in todo:
         try:

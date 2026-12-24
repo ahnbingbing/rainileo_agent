@@ -412,11 +412,17 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   - **★의상 LOCK은 스틸로 끝이 아니라 i2v에도 — 옷도 "모션에서 샌다"(12/24, 「네가 날 구했어」 발행).** 마킹·해부
     가드와 같은 lockstep 공백의 세 번째 얼굴: 스틸에선 랴니가 그린코트+원피스를 **입고 있는데** Seedance i2v가
     업라이트/배 노출 컷에서 **옷을 벗겨 맨털(+성기 환각)로** 렌더하고 레오보다 **작게** 그렸다. 근본=`mv_render`
-    char LOCK에 **의상 보존 문구가 없음**(마킹·해부만 있음). Fix=per-cut opt-in `cut["wardrobe"]`면 motion_prompt가
-    "둘 다 끝까지 FULLY CLOTHED in <옷>, 옷이 벗겨지거나 맨배 드러나지 않음"을 positive 주입(킬스위치
-    MV_WARDROBE_LOCK, 안 입은 데일리 파이프라인엔 무영향). **+ 인티밋 CU는 앉은 투샷으로** — 서 있는 anthro는
-    배 노출 면적이 커서 i2v 벗김 드리프트가 심하고, **앉으면 코트/드레스가 몸을 덮어** 옷이 유지된다(c17 서있다
-    벗겨짐→앉혀서 해결). 두더지잡기(컷별 스틸 재롤) 대신 **생성기에 코드화**가 답([[cli_quality_drift_root]]).
+    char LOCK에 **의상 보존 문구가 없음**(마킹·해부만 있음). ★처음엔 `mv_render`만 고쳐 `cut["wardrobe"]`를 읽게
+    했으나 그건 **내 스크래치만 세팅하는 고아 필드**(생성기 미emit = lockstep 반쪽, change-impact로 PD가 지적).
+    완성=컨셉-레벨 **`wardrobe_lock {leo,ryani}`**(§8.12, 정의만 되고 안 쓰이던 스텁)를 단일 소스로 →
+    `mv_producer.stamp_wardrobe(m)`가 **anthro 컷에 `cut["wardrobe"]` 자동 스탬프**(render_manifest·still 배치 둘 다
+    호출) → **스틸(`build_prompt` anthro 절이 정확한 옷 명시)과 i2v(`motion_prompt`가 "끝까지 FULLY CLOTHED in <옷>,
+    안 벗겨짐") 둘 다 같은 옷을 잠근다.** 킬스위치 MV_WARDROBE_LOCK/MV_ANTHRO, **비-anthro(데일리 RF/AV)엔 무영향**
+    (스탬프 0 검증). **+ 인티밋 CU는 앉은 투샷으로** — 서 있는 anthro는 배 노출 면적이 커서 i2v 벗김 드리프트가
+    심하고, **앉으면 코트/드레스가 몸을 덮어** 옷이 유지된다(c17 서있다 벗겨짐→앉혀서 해결). ★미완(체커 갭)=Giri
+    (`mv_reviewer`)는 "착의 컷이 나체로 렌더됐는지"를 아직 못 잡음 — VLM 프레임 체크 필요, giri-update로 후속
+    ([[giri_pd_mirror_build]]의 생성기↔검수기 lockstep을 의상에도). ★메타=소비자만 고치면 "반쪽 fix" — **한 소스→전
+    소비자**가 lockstep의 완성이다. 두더지잡기(컷별 스틸 재롤) 대신 **생성기에 코드화**가 답([[cli_quality_drift_root]]).
   - **★서사 비트는 곡 구조에 못질하라 — "그때 그 순간"은 정확히 그 가사에서(12/24).** PD "도입 벌스는 레오 혼자,
     가사 '딸랑'에서 종 울리고 그때 둘이 만나고, 그 뒤부터 함께." 균등 분배(실패, [[empty_slot_fresh_exhaustion_neverused]]의
     "균등 아니라 맞춤"과 동형)가 아니라 **컷 길이를 수동으로 못질**: 솔로 컷들이 0~35.5s(벌스)를 채우고 meet 컷이
