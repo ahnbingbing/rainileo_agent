@@ -192,7 +192,17 @@ def motion_prompt(cut: dict, fast: bool = True) -> str:
     preserve = ("The image already shows the complete, correct set of animals; animate only their movement "
                 "while the count and the identities stay exactly the same. Every fence, wall and object "
                 "stays whole and solid throughout.")
-    return f"{motion} {insert_framing}{cam} {lock} {preserve}".strip().replace("  ", " ")
+    # Clothed/anthropomorphic MV cuts (B lane «네가 날 구했어»): Seedance STRIPS the pets' outfits in motion
+    # unless the wardrobe is positively locked — the still shows the dress/coat but i2v renders bare fur (and
+    # on an upright belly-exposed pose, spurious anatomy + a size shrink). The char LOCK has no wardrobe
+    # clause, so a cut that dressed the pets must assert it. Opt-in via cut["wardrobe"] (a short outfit
+    # phrase); zero effect on the undressed daily RF/AV pipeline. Kill-switch MV_WARDROBE_LOCK=0.
+    wardrobe = cut.get("wardrobe")
+    wear = ""
+    if wardrobe and os.getenv("MV_WARDROBE_LOCK", "1") != "0":
+        wear = (f" Both animals stay FULLY CLOTHED the entire time in {wardrobe}; their clothes stay on and "
+                f"cover their bodies, never slipping off or revealing bare fur or belly.")
+    return f"{motion} {insert_framing}{cam} {lock} {preserve}{wear}".strip().replace("  ", " ")
 
 
 def _i2v_ref_images(cut: dict, still_p: str) -> list[str]:
