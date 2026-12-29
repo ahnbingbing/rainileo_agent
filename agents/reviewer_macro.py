@@ -738,6 +738,67 @@ def visual_overlap(drafts: list, ctx: dict, *, tight: int | None = None) -> dict
         return empty
 
 
+def _dominant_salient(asset_ids: list, meta: dict) -> str | None:
+    """The single salient activity carried by ≥2 of these assets (the episode's main
+    activity), or None. Ambient postures (sitting/looking…) never count."""
+    from collections import Counter
+    from agents import activity_lexicon as actlex
+    c = Counter(meta[a] for a in asset_ids
+                if meta.get(a) in actlex.SALIENT_ACTIVITIES)
+    if not c:
+        return None
+    act, n = c.most_common(1)[0]
+    return act if n >= 2 else None
+
+
+def activity_repeat(drafts: list, ctx: dict) -> dict:
+    """Footage-diversity ADVISORY (PD pd_selections pick): "같은 활동(산책) 반복 편성 금지 — 비-산책
+    신선 소재를 슬롯에 우선". clip/outing-reuse match the same FOOTAGE; this surfaces the same
+    ACTIVITY scheduled back-to-back (two different walk clips on consecutive slots).
+
+    ADVISORY ONLY — never flips the verdict. PD 2026-07-05 is explicit that theme/activity variety
+    is a SELECTION concern, not a reviewer rejection ("같은 소재라도 다른 클립/시기면 다른 내용"); a hard
+    cap here would contradict the standing "three walks is fine" standard (footage_diversity.py). So
+    it nudges selection toward non-repeating activity, nothing more.
+    Returns {"activity", "episode"} when this draft's dominant salient activity equals the MOST
+    RECENT published episode's dominant salient activity; else {}. Fail-safe → {}."""
+    try:
+        from agents import activity_lexicon as actlex  # noqa: F401 (ensures lexicon importable)
+        draft_ids: list[str] = []
+        for d in (drafts or []):
+            draft_ids += _cut_asset_ids(d)
+        draft_ids = list(dict.fromkeys(draft_ids))
+        recent = ctx.get("recent_episodes") or []
+        if not draft_ids or not recent:
+            return {}
+        recent_ids = [a for e in recent for a in (e.get("asset_ids") or [])]
+        want = set(draft_ids) | set(recent_ids)
+        if not want:
+            return {}
+        con = sqlite3.connect(str(DB_PATH), timeout=30)
+        try:
+            ph = "(" + ",".join("?" for _ in want) + ")"
+            rows = con.execute(
+                f"SELECT asset_id, activity FROM assets WHERE asset_id IN {ph}", list(want)).fetchall()
+        finally:
+            con.close()
+        meta = {a: (act or "").strip().lower() for a, act in rows}
+        draft_dom = _dominant_salient(draft_ids, meta)
+        if not draft_dom:
+            return {}
+        # recent is ordered most-recent-first; find the latest episode with a dominant salient activity
+        for e in recent:
+            dom = _dominant_salient(e.get("asset_ids") or [], meta)
+            if dom:
+                if dom == draft_dom:
+                    return {"activity": draft_dom, "episode": e.get("title") or e.get("date") or ""}
+                return {}  # most-recent episode's activity differs → no collision
+        return {}
+    except Exception as e:
+        log.info("activity_repeat skipped: %s", e)
+        return {}
+
+
 def run_reviewer(drafts: list, ctx: dict, lane: str, progress_cb=None) -> dict:
     """Macro review of the Writer's draft concept(s). Returns
     {pass: bool, rewrite_directive: str, macro_notes: str}. Cold-start (empty macro
@@ -863,6 +924,20 @@ def run_reviewer(drafts: list, ctx: dict, lane: str, progress_cb=None) -> dict:
                                           + f" [signature-dejavu:{sig['token']}~{sig['episode'][:16]}]")
                 log.info("reviewer signature dejavu (advisory, token=%s ep=%s)",
                          sig["token"], sig["episode"])
+        # PD pd_selections (footage diversity): same ACTIVITY scheduled back-to-back. ADVISORY ONLY
+        # — PD 2026-07-05 makes activity/theme variety a SELECTION concern, never a reviewer fail
+        # ("three walks is fine" when the clips differ). Surface it so selection prefers a non-repeat.
+        if os.getenv("REVIEWER_ACTIVITY_DIVERSITY", "1") != "0":
+            try:
+                ar = activity_repeat(drafts, ctx)
+            except Exception as e:
+                ar = {}
+                log.info("activity-repeat advisory skipped: %s", e)
+            if ar.get("activity"):
+                verdict["macro_notes"] = ((verdict.get("macro_notes") or "")
+                    + f" [activity-repeat(advisory):{ar['activity']}~{str(ar['episode'])[:16]}]")
+                log.info("reviewer activity-repeat (advisory, not a fail — activity=%s ep=%s)",
+                         ar["activity"], ar["episode"])
         # PD 2026-11-17 distinctive-theme cooldown. The July rule (theme-repeat is not a hard
         # fail; footage is the freshness unit) is respected — this fires ONLY for a DISTINCTIVE
         # 소재 (corpus-rare token, e.g. 수영) that a within-window published episode already used.

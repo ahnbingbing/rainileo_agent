@@ -3,7 +3,7 @@
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. Grep this before adding a NEW flag —
 > the behaviour you want may already have a switch. Default `—` = no default / computed.
 
-**534 distinct flags.**
+**543 distinct flags.**
 
 | flag | default(s) | what it does | used in |
 |------|-----------|--------------|---------|
@@ -136,17 +136,22 @@
 | `GIRI_AUDIT_MAX_TOKENS` | `"3000"` | — | agents/giri_audit.py |
 | `GIRI_AUDIT_MODEL` | `DIRECTOR_MODEL` | — | agents/giri_audit.py |
 | `GIRI_BOTHPET_GATE` | `"0"` | (RF_FRESH_BOTHPET_FLOOR supplies fresh both-pet + RF_BOTHPET_FLOOR surfaces it so the Writer is biased toward it); there is no checker-side hard cap. GIRI_BOTHP | agents/reviewer.py |
+| `GIRI_CONCEPT_FIDELITY_GATE` | `"1"` | — | agents/reviewer.py |
 | `GIRI_CROSSCUT_EXEMPT` | `"1"` | the outdoor footage and fires a false positive (this was the 6/10 on iaFDwAUBuys). Exempt the LOCATION check (NOT the subject-erasure check) when the concept re | agents/reviewer.py |
+| `GIRI_DEVICE_REPEAT_GATE` | `"1"` | — | agents/reviewer.py |
 | `GIRI_DISTILL_MODEL` | `DIRECTOR_MODEL` | — | agents/pd_taste.py |
 | `GIRI_FEWSHOT_MIN` | `"8.0"` | Few-shot threshold | agents/writer_director.py |
 | `GIRI_FEWSHOT_N` | `"2"` | Few-shot threshold | agents/writer_director.py |
 | `GIRI_GEO_OCEAN_GATE` | `"1"` | — | agents/reviewer.py |
+| `GIRI_MEMLANE_STRUCT_GATE` | `"1"` | — | agents/reviewer.py |
 | `GIRI_MILESTONE_FIRST_GATE` | `"1"` | — | agents/reviewer.py |
 | `GIRI_MISMATCH_GATE` | `"1"` | — | agents/reviewer.py |
 | `GIRI_OUTING_GATE` | `"0"` | — | agents/reviewer.py |
 | `GIRI_PD_LENS` | `"0"` | PD-mirror P2 — PD's reasoning METHOD (skeptical, footage-match-first, root-over-surface) so Giri judges PD-style even on cases not in the corpus. OFF by default | agents/reviewer.py |
 | `GIRI_PD_TASTE` | `"0"` | The pd_taste corpus (every PD veto/correction + reason) already feeds the GENERATORS; feed the SAME ground truth to the CHECKER so a defect PD has flagged befor | agents/reviewer.py |
 | `GIRI_PD_TASTE_N` | `"40"` | — | agents/reviewer.py |
+| `GIRI_PD_VETO_GATE` | `"1"` | — | agents/reviewer.py |
+| `GIRI_PHOTO_FIRST_GATE` | `"1"` | — | agents/reviewer.py |
 | `GIRI_SAVE_JUDGMENT` | `"1"` | Giri saves its OWN judgment while it judges (PD 2026-11-13: "기리가 판단하면서 저장해야해") — a distilled record (verdict, score, which standards fired, defect count), NOT a | agents/reviewer.py |
 | `GIRI_SUBJECT_LOCATION_GATE` | `"1"` | — | agents/reviewer.py |
 | `GIRI_TITLE_SCRIPT_GATE` | `"1"` | — | agents/reviewer.py |
@@ -188,6 +193,8 @@
 | `MILESTONE_POOL` | `"1"` | (383 assets) sat unused while the directive asked for it (directive ≠ availability — the milestone twin of D26). So when a milestone is active, GUARANTEE footag | agents/producer.py |
 | `MILESTONE_POOL_DAYS` | `"1"` | (produced the day before), so a milestone episode is essentially never 2 days late; ±1 keeps the day-of + a one-day late-render tolerance while excluding the po | agents/producer.py |
 | `MILESTONE_POOL_N` | `"16"` | The milestone's PET of interest = first token of the tag when it's a pet name (leo_adoption → leo, ryani_birthday → ryani); channel/holiday tags → both pets. Fi | agents/producer.py |
+| `MV_ALLOW_CROWD` | `"1"` | ★Street-musical lane (opt-in per cut): allow a bustling human/cat CROWD and light ANTHROPOMORPHISM (pets standing / working / performing on two legs, clothed, u | scripts/mv_still.py |
+| `MV_ANTHRO` | `"1"` | ★Street-musical lane (opt-in per cut): allow a bustling human/cat CROWD and light ANTHROPOMORPHISM (pets standing / working / performing on two legs, clothed, u | agents/mv_producer.py, scripts/mv_still.py |
 | `MV_AV_HEAD_SKIP` | `"0.25"` | head reads as a 0.2-0.3s "pause before it moves" at every scene change. So AV/Seedance (`fill`) cuts start reading HERE, past the head, so the cut opens already | scripts/make_mv.py |
 | `MV_BOUNDARY_ANCHOR` | `"0"` | P2 boundary motion anchor — MUST be appended LAST (build_prompt's continuity clause references the LAST reference). Pose/position continuity only; identity stay | scripts/mv_still.py |
 | `MV_CAMERA_FIXED` | `"1"` | — | scripts/mv_render.py |
@@ -216,6 +223,7 @@
 | `MV_SEEDANCE_FAST` | `"1"` | AV cuts → Seedance FAST i2v from their approved stills (scripts/mv_render, brillion pattern). | agents/mv_producer.py |
 | `MV_SHOTSIZE` | `"1"` | — | scripts/mv_still.py |
 | `MV_VLM_MODEL` | `—` | — | agents/mv_physics_gate.py |
+| `MV_WARDROBE_LOCK` | `"1"` | unless the wardrobe is positively locked — the still shows the dress/coat but i2v renders bare fur (and on an upright belly-exposed pose, spurious anatomy + a s | agents/mv_producer.py, scripts/mv_render.py |
 | `OPENAI_ADMIN_KEY` | `—` | — | scripts/api_cost_report.py |
 | `OPENAI_API_KEY` | `""` / `—` | 3) Check API key | agents/cameraman.py, scripts/_gen_overlay_openai.py, scripts/animate_hero.py +6 |
 | `OPENAI_FALLBACK_MODEL` | `_models.OPENAI_TEXT` | — | agents/writer_director.py |
@@ -250,6 +258,7 @@
 | `RENDER_NO_ICLOUD_FETCH` | `"0"` | (force=True), never mid-render. RENDER_NO_ICLOUD_FETCH=1 makes mid-render _ensure_local calls fail fast (caller drops the cut) instead of triggering a serialize | agents/cameraman.py |
 | `RENDER_STEP_TIMEOUT` | `"600"` | — | agents/cameraman.py |
 | `RENDER_STOP_TTL_SEC` | `"21600"` | — | agents/render_control.py |
+| `REVIEWER_ACTIVITY_DIVERSITY` | `"1"` | PD pd_selections (footage diversity): same ACTIVITY scheduled back-to-back. ADVISORY ONLY — PD 2026-07-05 makes activity/theme variety a SELECTION concern, neve | agents/reviewer_macro.py |
 | `REVIEWER_AGENT` | `"1"` | — | agents/reviewer_macro.py |
 | `REVIEWER_FETCH_COMMENTS` | `"1"` | — | agents/reviewer_macro.py |
 | `REVIEWER_FRESHNESS_YOUTUBE` | `"1"` | PD 2026-11-26: include BOTH halves of a split cut so the freshness/overlap gate isn't blind to a recent episode's secondary clip (same re-use blind spot the lau | agents/reviewer_macro.py |
@@ -464,7 +473,7 @@
 | `SLACK_APP_TOKEN` | `—` | — | scripts/slack_listener.py |
 | `SLACK_BOARD_CHANNEL` | `—` | — | scripts/process_board_escalations.py |
 | `SLACK_BOT_TOKEN` | `""` / `—` | Slack wiring (PD 2026-06-10): post to the workroom + open per-slot threads, exactly like launch.main — without this the self-heal run was stdout-only and nothin | agents/board_progress.py, agents/launch.py, agents/launch_selfheal.py +10 |
-| `SLACK_GCS_MIRROR` | `"1"` | (a DB row with no retrievable bytes): the VM's GCS-first fetch found nothing, pre-batch VLM tagging reported "0 tagged / GCS both missing", and the clip was unu | scripts/slack_sync.py |
+| `SLACK_GCS_MIRROR` | `"1"` | mirror FIRST and INSERT only if it succeeded — a failure SKIPS the row (no orphan) and leaves the Slack file to be re-ingested next run (no dedup row blocks the | scripts/slack_sync.py |
 | `SLACK_GRANDMOMPAPA_CHANNEL` | `"C0BASN221UL"` | — | scripts/_backfill_grandma_photo_refs.py, scripts/_remap_grandma_desc.py, scripts/grandmompapa_nudge.py |
 | `SLACK_PD_USER_ID` | `"U0B166M9C9F"` | PD 2026-07-23 the counter resets at each render_card, so this bounds one episode's runaway, not the whole process. The 25-min timeout + single-flight lock still | scripts/process_board_escalations.py |
 | `SLACK_VERBOSE` | `"0"` | ("[3/6] Seedance …", "[1c/3] Burning …") are ~40/batch of pure play-by-play noise ("슬랙 메시지 너무 많아 보기 힘들어"). They still print + feed the classifier above; we just | agents/launch.py, agents/launch_selfheal.py |

@@ -2,10 +2,11 @@
 
 > Regenerate: `python3 scripts/gen_knowledge_index.py`. Find which module does X before writing new code. Purpose = module docstring's first line; entries = public top-level defs.
 
-**66 modules.**
+**67 modules.**
 
 | module | purpose | key entry points |
 |--------|---------|------------------|
+| `agents/activity_lexicon.py` | Shared activity lexicon — one source of truth for the Giri concept-fidelity gate | `norm_activity()`, `designated_activities()` |
 | `agents/api_ledger.py` | per-call AI-API cost ledger (PD 2026-06-25). | `log_call()`, `classify_video_cmd()` |
 | `agents/arc.py` | Episode ARC: a unified, LLM-driven story spine across BOTH | `enabled()`, `ensure_tables()`, `set_concept_directive()`, `get_concept_directive()`, `list_concept_directives()`, `series_so_far()`, `record_episode()`, `get_or_refresh_plan()` |
 | `agents/asset_dedup.py` | Collapse duplicate-FOOTAGE assets to one canonical row (PD 2026-12-11). | `ensure_column()`, `plan()`, `apply()`, `dedup_asset()`, `main()` |
@@ -41,7 +42,7 @@
 | `agents/mv_entities.py` | MV cast single-source (roster-aware entity resolution). | `normalize_roster()`, `resolve()`, `is_default_roster()`, `roster_from_subjects()`, `canonical_subject()`, `locks()`, `refs_and_identity()`, `cast_and_checks()` |
 | `agents/mv_physics_gate.py` | VLM still inspector for the MV lane — the pixel-level eyes the deterministic Giri lacks. | `inspect_still()`, `check_still()`, `cast_and_checks_for()`, `inspect_i2v()`, `gate_i2v()`, `gate_stills()` |
 | `agents/mv_principles.py` | the ONE source of MV quality principles. | `check_rf_clip_diversity()`, `check_rf_setting_grounding()`, `check_caption_sync()`, `check_solo_cut_foreign_pet()`, `check_anthropomorphic_smile()`, `check_pacing()`, `check_scene_variety()`, `check_concept_freshness()` |
-| `agents/mv_producer.py` | MV pipeline orchestrator — the `producer` analogue for original music videos. | `mv_dir()`, `manifest_path()`, `new_manifest()`, `load_manifest()`, `save_manifest()`, `file_hash()`, `cut_needs_render()`, `mark_cut_dirty()` |
+| `agents/mv_producer.py` | MV pipeline orchestrator — the `producer` analogue for original music videos. | `mv_dir()`, `manifest_path()`, `new_manifest()`, `load_manifest()`, `save_manifest()`, `file_hash()`, `stamp_wardrobe()`, `cut_needs_render()` |
 | `agents/mv_ref_director.py` | Reference-directing analysis — the real thing behind stage_reference (was a stub). | `analyze_reference()`, `analyze_reference_frames()`, `label_shot_sizes()`, `build_edit_template()`, `load_edit_template()`, `edit_template_grammar_block()`, `fetch_reference()`, `build_homage_doc()` |
 | `agents/mv_reviewer.py` | the MV lane's Giri: a skeptical gate that catches the recurring | `review()`, `passed()`, `summary()` |
 | `agents/mv_rf_matcher.py` | Stage 4.5 — RF clip matcher (the backbone of an rf_heavy MV). | `set_cut_durations()`, `match_cut()`, `match_manifest()` |

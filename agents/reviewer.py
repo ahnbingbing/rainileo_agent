@@ -49,6 +49,7 @@ FFMPEG_REVIEW_TIMEOUT = int(os.getenv("REVIEW_FFMPEG_TIMEOUT", "30"))
 
 from agents import canon  # central character canon — judge the SAME pets we generate
 from agents import era_mix  # shared era-mix span/token logic (generator ↔ checker lockstep)
+from agents import activity_lexicon as actlex  # shared activity vocab (fidelity gate ↔ diversity advisory)
 
 REVIEW_GUIDE = (ROOT / "notes" / "shorts_review_agent_giri.md").read_text(encoding="utf-8") \
     if (ROOT / "notes" / "shorts_review_agent_giri.md").exists() else ""
@@ -110,7 +111,7 @@ Before judging anything else, scan each frame against the burned-in caption visi
 - If caption ignores Ryani's clear visible presence (e.g., play-bow with Ryani in frame, but caption only describes Leo) → FAIL.
 - **CAPTION DENSITY — real_footage ONLY (PD 2026-06-06, scoped 2026-06-09): for real_footage, captions should be dense/continuous (the caption carries the story), so a frame with no caption is a minor defect — note "자막 공백" in `개선점`. ⚠️ For ai_vtuber, do NOT penalize this — AV is a visual one-take where brief gaps between scene captions are normal; a momentary no-caption frame is NOT a defect and must not lower the 캡션 score or the verdict.**
 - **NO HUMAN FACE — HARD RULE (PD 2026-06-06): a human FACE must NEVER be visible in any frame. If you see a human face, verdict MUST be "수정 필요" (or worse) and note "인간 얼굴 노출 — crop 필요" in `개선점`. Human hands/legs without a face are acceptable.**
-- **정지 화면 느낌 — 영상 컷이 얼어 보일 때만 (PD 2026-06-06, 재범위 2026-11-10)**: flag a cut as "정지 화면 느낌 — 캐릭터 모션 필요" ONLY when a cut that should carry MOTION — a real VIDEO cut of an action beat — looks frozen (the subject barely moves). ⚠️ EXCEPTION (do NOT flag): a **deliberate PHOTO BEAT** — a real still shown as a ken-burns (slow zoom/pan) accent, intentionally mixed into a mostly-video episode for rhythm / a peak expression / a portrait / the two-together — is normal polished craft, NOT a defect. A ken-burns photo with a grounded caption is fine. ONLY penalize the LAZY extreme: the WHOLE episode is static stills with little or no video (a slideshow with no event/content) → note "정지 나열 — 사건/영상 부족" (content-less); OR a motion/action VIDEO cut that's frozen.
+- **정지 화면 느낌 — 영상 컷이 얼어 보일 때만 (PD 2026-06-06, 재범위 2026-11-10)**: flag a cut as "정지 화면 느낌 — 캐릭터 모션 필요" ONLY when a cut that should carry MOTION — a real VIDEO cut of an action beat — looks frozen (the subject barely moves). ⚠️ EXCEPTION (do NOT flag as "frozen"): a **deliberate mid-episode PHOTO BEAT** — a real still shown as a ken-burns (slow zoom/pan) accent for rhythm / a peak expression / a portrait / the two-together — is polished craft, NOT a motion defect. BUT real_footage is **VIDEO-FIRST**: that tolerance is for ONE still **in the middle** only. A photo as the **opening or closing cut**, or **≥2 held photo beats**, is a defect (RF must open and close on real video; a photo may otherwise appear only as a ≤0.5s silent flash) — this is enforced deterministically by the photo-first gate, so don't rubber-stamp a photo-heavy RF edit as "polished stills." Still penalize the LAZY extreme: the WHOLE episode is static stills with little or no video (a slideshow with no event/content) → note "정지 나열 — 사건/영상 부족" (content-less); OR a motion/action VIDEO cut that's frozen.
 - **KICK (PD 2026-06-06): the episode should have ONE standout moment (play-bow, camera-direct gaze, belly-up, a striking expression, a twist) within a COHERENT arc. If the whole thing is flat observation with NO peak at all, note "킥 부족" in `개선점` (do NOT force a fail by itself). BUT coherence matters more than kick intensity — a smooth natural story with a modest kick is GOOD; a jumbled story contorted around a forced kick is BAD. If the narrative feels forced/jumbled (e.g. an artificial "초대/답장" conceit, food beat in a weird order), note "흐름 어색 — 자연스러운 단일 arc 필요".**
 - **CLAIMED PAYOFF/KICK MUST BE VISIBLE (PD 2026-06-22)**: the cut whose caption promises the kick/payoff action — 발라당/배 보임/belly-up, 점프, 물기, 첨벙, 윙크 등 — MUST actually show that action in its frames. The kick line is the MOST-faked caption; give it NO benefit of the doubt. A claimed "배 펼치기/발라당" the clip never shows is a CHECK 0 LIE (an episode shipped at 9/10 with a belly-flop the video lacked) → log it as a mismatch and cap the score ≤5.
 - **CLAIMED MOTION / PROGRESSION / SCENE-CHANGE MUST HAPPEN (PD 2026-07-02)**: the same "claimed action must be visible" principle is NOT limited to a discrete kick — it applies to ANY caption that asserts the subject MOVES or the scene PROGRESSES: 일어난다/일어섭니다(rises), 걸어간다/떠난다/나선다(walks off/leaves/heads out), 다가온다/도착(approaches/arrives), 어디로 간다·출동(goes somewhere), 장면·장소가 바뀐다(scene/location change), or any narrated EVENT (something happens) — AND equally to IN-PLACE motion the body never performs: 뒹굴다/구르다(rolls over), 기지개/길어진다(stretches out), 두리번/주변을 스캔(looks around/scans the room), 다리를 젓다/발 구르기(paddles/kicks). The pet does NOT have to LEAVE for the caption to lie. If the sampled frames show the subject STAYING PUT the whole cut — lounging, sitting, sleeping in the same spot, only shifting slightly, or completely motionless (a play-dead) — while the caption narrates rising, leaving, arriving, OR rolling/stretching/scanning it never does, that is a FABRICATED ARC, not normal "scene progression" — a CHECK 0 LIE. (Worked example: a cat lying dead-still with only its tail flicking, captioned "레오 뒹굴뒹굴 시작!" and "갑자기 주변 쓱-스캔!" — the body never rolled and never scanned; only the tail moved.) (Worked example that shipped at pass: an orange cat lounging in one sunspot for the entire clip, captioned "느릿느릿 기지개 켠 레오, 일어섭니다! → 햇살 구역은 이만, 비밀 탐험 시작 → 의자 틈으로 쏙, 탐정 레오 출동!" — the cat never rose, never left, never went anywhere.) Give narrated locomotion/transitions NO benefit of the doubt: if you do not actually SEE the movement or the scene-change across the frames, treat it as not happening → log each such cut in `caption_vs_clip_mismatches` and cap the score ≤5. This is separate from the kick check above but shares its ≤5 consequence.
@@ -263,7 +264,12 @@ looks. These are CAPS (a ceiling), not soft notes:
   present-tense turn planted) is a complete coherent episode — pure-past 회차 is explicitly allowed when the
   recent well is dry; and an all-present episode never triggers this. Flag ONLY when the episode itself set up
   an arrival/turn (escalating eras toward now, or a planted "새/그런데/그러다" development) and then failed to
-  deliver it.
+  deliver it. **Anchor PLACEMENT (structure)**: the time anchors (N년 전/그때/예전) belong at the ENDS
+  only — cut1 sets the "그 시절", the closer lands "지금" — and the MIDDLE cuts carry ACTION (what they
+  were doing then), not a repeated year stamp; re-declaring the era on every cut flattens the arc. The
+  strongest close is a BOOKEND that returns to cut1's emotion. A middle cut that redundantly repeats a
+  time anchor is caught deterministically by the memory-lane structure gate — don't praise a "연도 복창"
+  caption pattern as evocative.
 - **배경 흔들림 (ai_vtuber)**: distinct from drift. When the camera moves (panning / push-in /
   handheld sway) under big subject motion, Seedance makes the BACKGROUND wobble, warp or
   shake WITHIN a cut — which reads worse than a dead-still frame. The channel standard is a
@@ -427,6 +433,7 @@ IMPORTANT STYLE RULES:
   - **도사·시인·잠언·설교·이력서체 = 결함.** 다음이 보이면 `개선점`에 flag + **점수 ≤6, 판정 "수정 필요"**:
     - 잠언/관조 시구: "여유란 이런 것", "인생이란…", "두 마음은 삐끗 어긋난 자리", "~하는 법", "이건 사냥 본능이에요" 식 설교·설명체
     - 이력서/연륜 라벨 남발: "N년 경력", "N년차 ~", "베테랑 프로토콜", "~ 모드 ON"을 한 영상에서 반복 (랴니 연륜 언급은 1회까지만 OK)
+    - **같은 수사 장치 2회+ 반복 = 상투어 (위트는 한 스푼이지 한 그릇이 아니다)**: 한 번이면 재치인 장치도 같은 회차에서 반복하면 펫이 사람 이력서처럼 늙는다. 이력서/연륜 라벨뿐 아니라 "~모드" 라벨, 게임식 메타포(레벨업·퀘스트·미션 클리어), 군사/작전체(출동·작전 개시·비상)도 같다 — 어떤 장치든 2컷 이상에 나오면 한 번만 남기고 나머지는 발랄한 상황 중계로. (고신호 장치의 ≥2컷 반복은 device-repeat 게이트가 결정론으로 cap한다.)
     - 점잖은 여운으로 전체가 무겁게 깔림 — 모든 줄이 "~인가 봐요/~한 모양입니다/~듯합니다"면 도사체다 (추측형은 차분한 컷의 *양념*일 뿐, 전 컷 디폴트면 감점)
   - 여전히 PENALIZE: 밋밋한 묘사 캡션("소파에 앉아있다", "레오의 반응", "놀자 신호를 보냈습니다") — 묘사는 화면이 한다.
   - All captions in sequence must form ONE coherent story — no random disconnected captions
@@ -1034,6 +1041,349 @@ def _caption_mismatch_gate(concept: "dict | None", report: dict) -> None:
             report["_mismatch_false_reject_relief"] = prob[:80]
             log.info("caption-mismatch gate: RF false-reject relief (scrubbed identity "
                      "hallucination was sole basis) → 판정=%s 점수=%s", report["판정"], report["점수"])
+
+
+def _cut_caption_text(cut: dict) -> str:
+    """All caption text (ko+en, any shape) burned on one cut, concatenated."""
+    out: list[str] = []
+    caps = cut.get("captions")
+    if isinstance(caps, list):
+        for sc in caps:
+            if isinstance(sc, dict):
+                out.append(str(sc.get("ko") or ""))
+                out.append(str(sc.get("en") or ""))
+            elif sc:
+                out.append(str(sc))
+    for k in ("caption_ko", "caption_en", "ko", "en", "caption"):
+        if cut.get(k):
+            out.append(str(cut[k]))
+    return " ".join(t for t in out if t).strip()
+
+
+def _asset_meta_for_cuts(cuts: list) -> dict:
+    """{asset_id: {"kind", "activity"}} for every cut's source asset (one DB read).
+    Cut dicts carry no kind/activity at render time — they live on the assets table.
+    Best-effort: missing data → absent key (callers must treat unknown as non-firing)."""
+    ids = {c.get("asset_id") for c in (cuts or []) if isinstance(c, dict) and c.get("asset_id")}
+    ids |= {c.get("secondary_asset_id") for c in (cuts or [])
+            if isinstance(c, dict) and c.get("secondary_asset_id")}
+    ids = {a for a in ids if a}
+    if not ids:
+        return {}
+    meta: dict = {}
+    try:
+        con = sqlite3.connect(str(ROOT / "data" / "agent.db"), timeout=30)
+        try:
+            ph = "(" + ",".join("?" for _ in ids) + ")"
+            for aid, kind, act in con.execute(
+                    f"SELECT asset_id, kind, activity FROM assets WHERE asset_id IN {ph}",
+                    list(ids)):
+                meta[aid] = {"kind": (kind or "").strip().lower(),
+                             "activity": actlex.norm_activity(act)}
+        finally:
+            con.close()
+    except Exception as e:
+        log.warning("_asset_meta_for_cuts failed: %s", e)
+    return meta
+
+
+# edit_effect values that render a photo as a STILL (ken-burns / freeze / no motion).
+# A photo with source_hint='photo_i2v' is Seedance-ANIMATED into a clip → NOT a still.
+_STILL_PHOTO_EFFECTS = {"ken_burns", "static", "none", "freeze_last_frame", ""}
+
+
+def _rf_photo_first_gate(concept: dict | None, report: dict) -> None:
+    """RF is VIDEO-FIRST (PD pd_selections rf_video_first / rf_closer): a real photo may appear
+    only as a ≤0.5s silent flash accent — NEVER as the opening or closing cut, and the episode
+    must END on real video. A static photo held with a caption as a story beat is the defect PD
+    keeps rejecting, yet Giri rubber-stamped it (a captioned ken-burns still reads as 'polished').
+
+    EDGE-ONLY scope (PD 2026-12-29): the earlier line-113 rubric blessed a mid-episode ken-burns
+    PHOTO BEAT as craft; PD keeps that ONE allowance but bans the edges and the slideshow creep.
+    So this gate fires deterministically only when, in a real_footage episode, a STATIC real photo
+    (asset kind='photo', NOT photo_i2v-animated) is:
+      • the OPENING cut, or the CLOSING cut (must open/close on real video), OR
+      • ≥2 such held photo beats (>0.5s or captioned) — more than the one tolerated mid beat.
+    A single ≤0.5s uncaptioned mid flash, and any Seedance-animated photo_i2v cut, never fire.
+    cap ≤5, 수정 필요. RF-only. GIRI_PHOTO_FIRST_GATE=0 reverts."""
+    if os.getenv("GIRI_PHOTO_FIRST_GATE", "1") != "1" or not concept:
+        return
+    if (concept.get("render_style") or "") != "real_footage":
+        return
+    cuts = [c for c in (concept.get("cuts") or []) if isinstance(c, dict)]
+    if len(cuts) < 2:
+        return
+    meta = _asset_meta_for_cuts(cuts)
+    n = len(cuts)
+    edge_hits: list[str] = []   # opening/closer photo (hard)
+    held_beats = 0              # held (>0.5s or captioned) static photo beats
+    for i, c in enumerate(cuts):
+        aid = c.get("asset_id")
+        m = meta.get(aid)
+        if not m or m.get("kind") != "photo":
+            continue
+        if (c.get("source_hint") or "").strip().lower() == "photo_i2v":
+            continue  # Seedance-animated → renders as video, exempt
+        eff = (c.get("edit_effect") or "").strip().lower()
+        if eff not in _STILL_PHOTO_EFFECTS:
+            continue  # some non-still treatment → not a static photo beat
+        try:
+            dur = float(c.get("duration_seconds") or c.get("trim_dur") or 0)
+        except (TypeError, ValueError):
+            dur = 0.0
+        has_cap = bool(_cut_caption_text(c))
+        if i == 0:
+            edge_hits.append("오프닝")
+        elif i == n - 1:
+            edge_hits.append("클로저")
+        if dur > 0.5 or has_cap:
+            held_beats += 1
+    fire = bool(edge_hits) or held_beats >= 2
+    if not fire:
+        return
+    if edge_hits:
+        why = f"사진이 {'/'.join(dict.fromkeys(edge_hits))} 컷 — RF는 영상으로 열고 닫아야 한다"
+    else:
+        why = f"정적 사진 스토리 beat {held_beats}개 — 사진은 ≤0.5초 무성 플래시 1컷까지만"
+    note = (f"RF 영상-우선 위반(결정론): {why}. 실제 영상으로 교체하거나, 영상이 부족하면 "
+            f"컨셉을 바꿔라. 사진은 리듬용 ≤0.5초 무성 플래시 액센트로만 허용된다.")
+    try:
+        report["점수"] = min(int(report.get("점수", 10) or 10), 5)
+    except Exception:
+        report["점수"] = 5
+    if report.get("판정") in ("업로드", "즉시 업로드", "소폭 수정 후 업로드", ""):
+        report["판정"] = "수정 필요"
+    report["최종_결정"] = report.get("판정", "수정 필요")
+    prev = report.get("가장_큰_문제", "") or ""
+    report["가장_큰_문제"] = note if (not prev or "없" in prev[:6]) else f"{note} / {prev}"
+    report["_photo_first_gate_override"] = note
+    log.info("photo-first gate FIRED: edges=%s held=%d → 판정=%s 점수=%s",
+             edge_hits, held_beats, report.get("판정"), report.get("점수"))
+
+
+def _concept_fidelity_gate(concept: dict | None, report: dict) -> None:
+    """A designated-activity concept must be DELIVERED by the clips (PD pd_selections
+    rf_20260615_081912): "지정 컨셉(풀먹방)을 실제 영상으로 채워라 — 관련 영상 놔두고 다른 활동
+    사진으로 패딩하면 컨셉 드리프트". subject_location_grounding only checks WHO/WHERE, not whether
+    the clips' ACTIVITY matches the titled activity, so a 풀먹방 episode padded with 낮잠/산책 clips
+    rubber-stamps.
+
+    Deterministic + PRECISION-biased (RF-only): fire ONLY when the title/theme unambiguously
+    designates ONE salient activity (actlex.ACTIVITY_KEYWORDS) AND the clips fail to deliver it —
+    the designated activity appears in ≤1 cut while ≥2 cuts show a DIFFERENT salient activity
+    (ambient postures like sitting/looking never count as a mismatch — they're normal setup).
+    cap ≤5, 수정 필요. GIRI_CONCEPT_FIDELITY_GATE=0 reverts."""
+    if os.getenv("GIRI_CONCEPT_FIDELITY_GATE", "1") != "1" or not concept:
+        return
+    if (concept.get("render_style") or "") != "real_footage":
+        return
+    title = concept.get("title")
+    title = title.get("ko") if isinstance(title, dict) else (title or "")
+    des = actlex.designated_activities(
+        str(title), str(concept.get("theme") or ""), str(concept.get("narrative_oneliner") or ""))
+    if not des:   # title/theme names no specific activity → don't judge fidelity
+        return
+    des_label = "/".join(sorted(des))
+    cuts = [c for c in (concept.get("cuts") or []) if isinstance(c, dict)]
+    if len(cuts) < 3:
+        return
+    meta = _asset_meta_for_cuts(cuts)
+    acts = [meta.get(c.get("asset_id"), {}).get("activity") for c in cuts]
+    acts = [a for a in acts if a]
+    if len(acts) < 3:   # too little activity data to judge
+        return
+    from collections import Counter as _C
+    # a concept may designate >1 activity (e.g. 풀먹방 → eating_grass+eating); a clip delivers the
+    # concept if its activity is ANY designated one. Drift = the designated activity is barely present
+    # while ≥2 clips show a DIFFERENT salient activity (ambient postures never count as a mismatch).
+    match = sum(1 for a in acts if a in des)
+    other_salient = _C(a for a in acts if a in actlex.SALIENT_ACTIVITIES and a not in des)
+    other_total = sum(other_salient.values())
+    if not (match <= 1 and other_total >= 2 and other_total > match):
+        return
+    top_other = ", ".join(f"{a}×{n}" for a, n in other_salient.most_common(2))
+    note = (f"컨셉 드리프트(결정론): 제목/테마가 '{des_label}'를 지정했는데 그 활동 클립은 {match}개뿐이고, "
+            f"무관한 활동({top_other})으로 패딩됐다. 지정 컨셉은 실제 영상으로 채워라 — 관련 영상이 없으면 "
+            f"컨셉을 footage에 맞게 바꿔라.")
+    try:
+        report["점수"] = min(int(report.get("점수", 10) or 10), 5)
+    except Exception:
+        report["점수"] = 5
+    if report.get("판정") in ("업로드", "즉시 업로드", "소폭 수정 후 업로드", ""):
+        report["판정"] = "수정 필요"
+    report["최종_결정"] = report.get("판정", "수정 필요")
+    prev = report.get("가장_큰_문제", "") or ""
+    report["가장_큰_문제"] = note if (not prev or "없" in prev[:6]) else f"{note} / {prev}"
+    report["_concept_fidelity_gate_override"] = note
+    log.info("concept-fidelity gate FIRED: des=%s match=%d other=%s → 판정=%s 점수=%s",
+             des_label, match, dict(other_salient), report.get("판정"), report.get("점수"))
+
+
+def _pd_veto_echo_gate(concept: dict | None, report: dict) -> None:
+    """A concept PD already VETOED (or a close sibling) must not re-ship (PD pd_selections, kind=
+    concept, decision veto/reject): every veto reason says "다음 선택에서 유사 회피 — 리뷰어 freshness가
+    못 걸러도 PD는 거른다". The macro freshness gates match footage/outings, not concept SEMANTICS, so
+    a re-skinned '카페 간식 대전' or '분수의 여왕' sails through.
+
+    Deterministic + PRECISION-biased (both lanes): tokenize past vetoed/rejected CONCEPT titles and
+    this concept's title+theme into distinctive Korean compounds (≥2 chars, channel/stopwords
+    removed). Fire only on a STRONG match — ≥2 shared distinctive tokens with one vetoed concept.
+    cap ≤6, 수정 필요 (re-title/avoid), NOT a hard ≤5 (it's a near-dup nudge, not a lie). Lane-matched
+    (a RF veto gates RF; 'both'-lane vetoes gate either). GIRI_PD_VETO_GATE=0 reverts."""
+    if os.getenv("GIRI_PD_VETO_GATE", "1") != "1" or not concept:
+        return
+    _STOP = {"레오", "랴니", "라니", "레오와", "랴니와", "그리고", "오늘", "우리", "너무",
+             "레오의", "랴니의", "하루", "vs", "the", "and", "레오가", "랴니가"}
+
+    def _toks(*texts) -> set:
+        blob = " ".join(str(t) for t in texts if t)
+        raw = re.findall(r"[가-힣]{2,}|[A-Za-z]{4,}", blob)
+        out = set()
+        for w in raw:
+            w = w.lower()
+            if w in _STOP:
+                continue
+            out.add(w)
+        return out
+
+    title = concept.get("title")
+    title = title.get("ko") if isinstance(title, dict) else (title or "")
+    mine = _toks(title, concept.get("theme"), concept.get("narrative_oneliner"))
+    if len(mine) < 2:
+        return
+    lane = (concept.get("render_style") or concept.get("lane") or "").strip()
+    try:
+        con = sqlite3.connect(str(ROOT / "data" / "agent.db"), timeout=30)
+        try:
+            rows = con.execute(
+                "SELECT lane, rejected, subject, reason FROM pd_selections "
+                "WHERE decision IN ('veto','reject') AND kind='concept'").fetchall()
+        finally:
+            con.close()
+    except Exception as e:
+        log.warning("pd-veto gate skipped: %s", e)
+        return
+    best: tuple = ()
+    for vlane, rejected, subject, reason in rows:
+        if vlane and vlane not in ("both", lane) and lane and lane not in ("both",):
+            continue
+        vtoks = _toks(rejected, subject)
+        shared = mine & vtoks
+        if len(shared) >= 2 and (not best or len(shared) > len(best[1])):
+            best = (str(rejected or subject or "")[:50], shared)
+    if not best:
+        return
+    note = (f"과거 PD-veto 컨셉과 유사(결정론): '{best[0]}'와(과) 핵심어 겹침({', '.join(sorted(best[1]))}). "
+            f"PD가 이미 내린 컨셉/유사물은 다음 선택에서 회피 대상이다 — 신선한 각도로 바꿔라.")
+    try:
+        report["점수"] = min(int(report.get("점수", 10) or 10), 6)
+    except Exception:
+        report["점수"] = 6
+    if report.get("판정") in ("업로드", "즉시 업로드", "소폭 수정 후 업로드", ""):
+        report["판정"] = "수정 필요"
+    report["최종_결정"] = report.get("판정", "수정 필요")
+    prev = report.get("가장_큰_문제", "") or ""
+    report["가장_큰_문제"] = note if (not prev or "없" in prev[:6]) else f"{note} / {prev}"
+    report["_pd_veto_gate_override"] = note
+    log.info("pd-veto gate FIRED: match=%r shared=%s → 판정=%s 점수=%s",
+             best[0], sorted(best[1]), report.get("판정"), report.get("점수"))
+
+
+def _memory_lane_structure_gate(concept: dict | None, report: dict) -> None:
+    """Memory-lane caption STRUCTURE (PD pd_selections pick): time anchors belong at the ENDS only
+    (처음·끝), the MIDDLE cuts carry ACTION — re-stating the era on every cut flattens the arc.
+    The line-246 rubric covers promise/present-landing but not anchor PLACEMENT, so a middle cut
+    that re-declares "N년 전" slips by.
+
+    Deterministic (RF memory-lane only): detect a then-now piece (card_type='memory_lane', a
+    memory_lane block, or ≥2 cuts carrying era tokens). If a MIDDLE cut (neither first nor last)
+    also carries a time-distance anchor (era_mix tokens), flag the mis-placement. cap ≤6, 수정 필요.
+    Precision guards: ≥3 cuts, and a pure-past piece that anchors EVERY cut equally is left to the
+    rubric (fire only when the ends already anchor and a middle one redundantly repeats).
+    GIRI_MEMLANE_STRUCT_GATE=0 reverts."""
+    if os.getenv("GIRI_MEMLANE_STRUCT_GATE", "1") != "1" or not concept:
+        return
+    if (concept.get("render_style") or "") != "real_footage":
+        return
+    cuts = [c for c in (concept.get("cuts") or []) if isinstance(c, dict)]
+    if len(cuts) < 3:
+        return
+    texts = [_cut_caption_text(c) for c in cuts]
+    anchored = [any(tok in t for tok in era_mix._TEMPORAL_TOKENS) for t in texts]
+    is_memlane = (
+        concept.get("card_type") == "memory_lane"
+        or bool(concept.get("memory_lane"))
+        or sum(anchored) >= 2)
+    if not is_memlane:
+        return
+    mid_anchored = [i for i in range(1, len(cuts) - 1) if anchored[i]]
+    # only the mis-placement defect: the ENDS already anchor, yet a middle cut repeats a time anchor
+    if not mid_anchored or not (anchored[0] or anchored[-1]):
+        return
+    note = (f"메모리레인 구조(결정론): 시간 앵커(N년 전/그때 등)가 가운데 컷({', '.join(f'컷{i+1}' for i in mid_anchored)})"
+            f"에도 반복된다. 시점 표시는 처음·끝에만 두고 가운데 컷은 '그때 무엇을 했는지' 행동으로 채워라 — "
+            f"매 컷 연도 복창은 아크를 밋밋하게 만든다. 마지막 컷은 cut1의 정서를 되받는 북엔드로 닫아라.")
+    try:
+        report["점수"] = min(int(report.get("점수", 10) or 10), 6)
+    except Exception:
+        report["점수"] = 6
+    if report.get("판정") in ("업로드", "즉시 업로드", "소폭 수정 후 업로드", ""):
+        report["판정"] = "수정 필요"
+    report["최종_결정"] = report.get("판정", "수정 필요")
+    prev = report.get("가장_큰_문제", "") or ""
+    report["가장_큰_문제"] = note if (not prev or "없" in prev[:6]) else f"{note} / {prev}"
+    report["_memlane_struct_gate_override"] = note
+    log.info("memory-lane structure gate FIRED: mid_anchored=%s → 판정=%s 점수=%s",
+             mid_anchored, report.get("판정"), report.get("점수"))
+
+
+# High-signal rhetorical DEVICE classes (PD pd_selections caption_gimmick): "위트는 한 스푼이지
+# 한 그릇이 아니다 — 같은 장치 2회+ 반복하면 상투어, 펫이 사람 이력서처럼 늙음". The preachy gate
+# caps a SINGLE résumé line; this catches the REPEAT (same device in ≥2 cuts). Each is a near-certain
+# persona-label device so precision stays high (a plain playful line never trips it).
+_DEVICE_CLASSES = {
+    "이력서/연륜 라벨": r"\d+\s*년\s*차|\d+\s*년\s*(?:경력|경험)|인생\s*\d+\s*년|베테랑|프로토콜",
+    "~모드 라벨": r"모드\s*(?:on|온|ON)\b|[가-힣]{2,}\s*모드\b",
+    "게임식 메타포": r"레벨\s*업|레벨업|퀘스트|미션\s*(?:클리어|성공|완료)|스킬\s*발동|경험치",
+    "군사/작전체": r"출동|작전\s*(?:개시|완료)|비상\s*(?:사태|령)|소집령",
+}
+
+
+def _device_repeat_gate(concept: dict | None, report: dict) -> None:
+    """Same rhetorical DEVICE used ≥2× in one episode = cliché (PD pd_selections caption_gimmick).
+    PD's exact examples: '인생 N년'·'N년차'·'~모드'·'베테랑 프로토콜' 반복 페르소나 라벨. A device is
+    witty once but makes the pet read like a human résumé when repeated. Deterministic, both lanes:
+    count the CUTS (not raw hits) each device class appears in — if any class spans ≥2 cuts, flag it.
+    cap ≤6, 수정 필요. GIRI_DEVICE_REPEAT_GATE=0 reverts."""
+    if os.getenv("GIRI_DEVICE_REPEAT_GATE", "1") != "1" or not concept:
+        return
+    cuts = [c for c in (concept.get("cuts") or []) if isinstance(c, dict)]
+    if len(cuts) < 2:
+        return
+    per_cut = [_cut_caption_text(c) for c in cuts]
+    fired: list[str] = []
+    for label, pat in _DEVICE_CLASSES.items():
+        rx = re.compile(pat, re.IGNORECASE)
+        n_cuts = sum(1 for t in per_cut if rx.search(t))
+        if n_cuts >= 2:
+            fired.append(f"{label}({n_cuts}컷)")
+    if not fired:
+        return
+    note = (f"같은 수사 장치 반복(결정론): {', '.join(fired)} — 위트는 한 스푼이지 한 그릇이 아니다. "
+            f"같은 장치를 2회+ 쓰면 상투어가 되고 펫이 사람 이력서처럼 늙는다. 한 번만 쓰고 나머지는 "
+            f"발랄한 상황 중계로 바꿔라.")
+    try:
+        report["점수"] = min(int(report.get("점수", 10) or 10), 6)
+    except Exception:
+        report["점수"] = 6
+    if report.get("판정") in ("업로드", "즉시 업로드", "소폭 수정 후 업로드", ""):
+        report["판정"] = "수정 필요"
+    report["최종_결정"] = report.get("판정", "수정 필요")
+    prev = report.get("가장_큰_문제", "") or ""
+    report["가장_큰_문제"] = note if (not prev or "없" in prev[:6]) else f"{note} / {prev}"
+    report["_device_repeat_gate_override"] = note
+    log.info("device-repeat gate FIRED: %s → 판정=%s 점수=%s",
+             fired, report.get("판정"), report.get("점수"))
 
 
 def _temporal_grounding_gate(concept: dict | None, report: dict) -> None:
@@ -2636,6 +2986,30 @@ def review(video: Path, storyboard: list[dict] | None = None,
         _title_script_gate(concept, report)
     except Exception as e:
         log.warning("Title-script gate failed: %s", e)
+
+    # Giri self-audit gaps (PD pd_selections, 2026-12-29) — standards PD repeatedly rejected that
+    # NO gate caught. All deterministic, kill-switched, and placed BEFORE the caption-mismatch gate
+    # so their _override markers suppress its false-reject relief (a real defect must not be lifted).
+    try:
+        _rf_photo_first_gate(concept, report)        # RF video-first: photo only ≤0.5s flash, not edges
+    except Exception as e:
+        log.warning("Photo-first gate failed: %s", e)
+    try:
+        _concept_fidelity_gate(concept, report)      # designated activity must be in the clips
+    except Exception as e:
+        log.warning("Concept-fidelity gate failed: %s", e)
+    try:
+        _pd_veto_echo_gate(concept, report)          # near-dup of a PD-vetoed concept
+    except Exception as e:
+        log.warning("PD-veto echo gate failed: %s", e)
+    try:
+        _memory_lane_structure_gate(concept, report) # time anchors at the ends, action in the middle
+    except Exception as e:
+        log.warning("Memory-lane structure gate failed: %s", e)
+    try:
+        _device_repeat_gate(concept, report)         # same rhetorical device ≥2 cuts = cliché
+    except Exception as e:
+        log.warning("Device-repeat gate failed: %s", e)
 
     # Deterministic caption-mismatch handling — runs LAST so its false-reject relief can see whether
     # any OTHER deterministic gate already fired (scrub + real-mismatch cap are order-independent).
