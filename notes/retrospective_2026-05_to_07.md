@@ -978,6 +978,22 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   발동게이트/결함수를 `giri_reviews`에 저장(Giri 통과↔PD veto 조인=러버스탬프 실증, 자가감사 입력). 교훈=**학습
   저장소에 넣는 건 전부 증류된 판단이어야 한다**(raw 덤프는 신호를 희석·반복 재발)·**검수기는 읽기만 말고 자기 판단을
   남겨 PD와 대조 가능해야 거울이 교정된다**.
+- **B26. 자가-감사 6갭을 결정론 게이트로 — 갭의 원천이자 회귀 fixture는 pd_selections 자신이다(12/29, B22·B25 계열)** —
+  P3 자가-감사(B25)가 뽑아낸 "PD가 반복 리젝했는데 Giri가 안 잡는" 6갭을 결정론 score-cap 게이트로 코드화했다(`reviewer.py`
+  5개 per-episode: 사진-first·컨셉충실·veto-echo·메모리레인 구조·장치반복 + `reviewer_macro.activity_repeat` advisory;
+  공유 `activity_lexicon.py`). ★교훈 ①: **갭의 출처와 known-bad 회귀 fixture가 둘 다 `pd_selections` 테이블이다 —
+  추측하지 말고 그 표를 읽어라.** veto/reject 행의 `rejected`/`reason`이 곧 갭이고(예: gap6 device 목록 '인생N년·N년차·
+  ~모드·베테랑프로토콜'이 한 행에 그대로), 그 행이 그대로 회귀 테스트의 입력이 된다. ★②: **검수기 캡이 문서화된 기존 PD
+  표준과 충돌하면 코드로 봉합하지 말고 PD에게 어느 표준이 현재 진실인지 물어라**(consistency-audit 비협상). 두 갭이 충돌했다 —
+  gap1(사진 금지) ↔ line-113 "ken-burns 사진 beat=정상 craft" 면제, gap3(같은 활동 반복 금지) ↔ `footage_diversity.py`
+  "three walks is fine". PD 판정: gap1=**엣지-only 캡**(오프닝/클로저 사진만 금지, 중간 ken-burns 1컷은 보존하도록 면제를
+  supersede), gap3=**advisory 넛지**(하드캡은 C_themecluster의 "theme variety는 SELECTION 관심사지 reviewer reject
+  아님" 7/5 표준과 모순이라 점수 캡 없이 macro_notes만). git이 아니라 프롬프트가 현재 truth를 말해야 하므로 line-113/246/429
+  rubric도 lockstep으로 조정(supersede, band-aid 금지). ★③: **결정론이 LLM 신뢰를 이긴다 — 유료 렌더 0으로 검증**:
+  게이트는 DB의 kind/activity만 읽는 순수 함수라 VLM 없이 유닛 테스트되고(`_test_giri_gaps.py` 19/19), ship 전 실제 150
+  카드 dry-run으로 발화율 2-3%를 측정해 과반려가 아님을 확인했다(gap2는 순간 kick 활동 belly_up/점프/그루밍을 fidelity
+  지정에서 빼 6%→2%로 정밀화 — 순간 모멘트는 "claimed payoff visible" LLM 룰 담당, VLM 태그 노이즈 회피). 새 게이트는
+  `_*_override` 마커 규약만 따르면 B25의 `giri_reviews` 자가-감사에 자동 등록된다. [[giri_pd_mirror_build]]
 
 ### 4.4 실사(RF)
 - **C_outingdedup. dedup의 단위는 파일(asset_id)이 아니라 이벤트(나들이)다 — 같은 낮잠의 다른 컷이 중복을 뚫었다(11/12)** —
@@ -2257,7 +2273,21 @@ LLM을 못 믿는 판단은 코드가 대신한다(에이전트의 또 다른 �
   WRITE는 공짜가 아니다(+25%)** — 키가 실제로 안정적이지 않으면 캐싱은 노-캐시보다 나쁘다; 안정 prefix(진짜 공통 부분)만 떼어
   캐시하라 ③"비용이 올랐다"의 진실도 원장이 답한다 — base 콜당 단가가 아니라 콜 *수*(grind 빈도)였다. cf. [[D_rfcache]]·
   [[D_streamguard]]·§4.4 C_rfproposecost·[[rf_selfheal_propose_cost]].
-- **D_ghostmirror. best-effort 미러가 조용히 no-op이면 "미러 안 함"과 같다 — slack 클립이 유령이 돼 새벽 배치를 갈았다(12/21)** —
+- **D_ledgerblindspot. 원장이 콜 경로 하나를 계측 안 하면 그 경로는 리포트에서 $0이다 — 하룻밤 5천 Gemini 콜이 안 보였다(12/29)** —
+  PD가 GCP 콘솔에서 `gen-lang-client-0165037294`(=AI Studio가 `GOOGLE_API_KEY` 발급 시 만드는 "Default Gemini Project")
+  사용량을 보고 "이거 너가 썼냐"고 물었다. 추적 결과 범인은 새벽 cron 2개의 **ingest/re-VLM 태깅**: `icloud-sync`가 새 자산
+  **3,275건**(01:31), `revlm-pre2025` 일회성 정리가 pre-2025 **2,004건**(07:10, `generativelanguage.googleapis.com/
+  gemini-2.5-flash`) — 합 ~5,279 Gemini 비전 콜. 그런데 `api_cost_report`가 읽는 `api_calls` 원장에는 **google 누적이
+  $12뿐**이었다 — `tag_assets_vlm._call_gemini_vision`이 ledger를 **안 썼기** 때문(프레임-그라운딩 VLM `openai_vision`은
+  OpenAI라 별개로 집계됐고, Gemini 쪽은 MV 스틸만 찍혔다). 즉 아침 비용 리포트가 수천 콜을 **$0으로 과소보고**했고, 그래서 내
+  첫 답 "Gemini 누적 $12"가 틀렸다. Fix(이번): `_call_gemini_vision` 성공 반환 직전에 `api_ledger.log_call('google',
+  'text', model=…, stage='tag_assets_vlm.vlm', meta={'tokens': usage_metadata.total_token_count})`를 배선(토큰-프라이싱,
+  flash 레이트 0.2/Mtok; best-effort라 태깅을 절대 안 깨뜨림). ★교훈 ①: **자체 원장의 "$0"은 "안 썼다"가 아니라 "그 경로를
+  계측 안 했다"일 수 있다** — "어디서 돈이 샜나"를 원장으로 답하려면 *모든* billable 경로가 log_call을 타야 한다(§1.5 "자체
+  원장은 렌더 소각·개발도구를 놓친다"의 ingest판). ②: **비용을 추측하지 말고 1차 증거로 특정하라** — 로그의 실제 `httpx POST …
+  gemini-2.5-flash` 라인과 "N assets to analyze" 카운트가 콘솔 숫자를 정확히 설명했다([[no_paid_e2e_for_verification]]의
+  "1차 증거" 메타). ③: `revlm-pre2025`는 done-marker+자기 plist 삭제로 **다시 안 도는 일회성**이었다(반복 낭비 아님) —
+  one-shot 가드가 실제로 동작했는지도 marker/launchctl로 확인했다. 미결 옵션: 오늘 5,279콜 백필(로그에 정확 카운트 있음).
   "새벽 배치 비용 증가·자동충전 3회" 추적의 최종 근본. 겉 증상들(캐시 net-negative·grind 콜수)을 거쳐, PD가 "포화 아냐→진짜 폭은
   코드→부수적 말고 근본→왜 콜수를 늘리나"로 네 번 교정해 도달한 진짜 원인은 **인입 durability 구멍**이었다. `scripts/slack_sync.py`는
   launchd에서 `python scripts/slack_sync.py`로 돌아 `scripts/`만 sys.path에 오르고 repo-root는 안 올라 → at-ingest GCS 미러의

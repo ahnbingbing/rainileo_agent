@@ -234,7 +234,20 @@ def _call_gemini_vision(image_path: Path, captured_iso: str | None = None) -> di
                 break  # next model
             text = re.sub(r"^```(?:json)?\s*", "", text)
             text = re.sub(r"\s*```$", "", text)
-            return json.loads(text)
+            parsed = json.loads(text)
+            # Cost ledger (PD 2026-12-29): ingest/re-VLM tagging runs on the Gemini API
+            # (gen-lang-client project) but was NEVER logged, so the morning cost report
+            # under-reported Google by thousands of calls (a 5k-call night showed as $0).
+            # Log each successful hop token-priced (flash rate) so Gemini VLM is visible.
+            try:
+                from agents.api_ledger import log_call as _log_call
+                _um = getattr(response, "usage_metadata", None)
+                _tok = int(getattr(_um, "total_token_count", 0) or 0) if _um else 0
+                _log_call("google", "text", model=model_name, stage="tag_assets_vlm.vlm",
+                          price_key="gemini_text", meta={"tokens": _tok} if _tok else None)
+            except Exception:
+                pass
+            return parsed
     if blocked:
         raise RuntimeError(f"VLM blocked on all models [{', '.join(blocked)}]")
     raise last_err  # pragma: no cover
