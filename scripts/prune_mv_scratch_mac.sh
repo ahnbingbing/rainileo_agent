@@ -15,6 +15,9 @@ MV="$ROOT/data/tmp/mv"
 KEEP_DAYS="${MV_SCRATCH_KEEP_DAYS:-3}"   # don't touch a workdir newer than this (active edits)
 before=$(df -k "$ROOT" | tail -1 | awk '{print $4}')
 
+# 0) retry queued GCS archives of YouTube-uploaded videos before trimming anything
+(cd "$ROOT" && .venv/bin/python -m scripts.archive_tmp --sweep)
+
 # 1) per-MV scratch workdirs older than KEEP_DAYS (a finished render never needs _mvwork_*)
 find "$MV" -maxdepth 2 -type d -name '_mvwork_*' -mtime "+${KEEP_DAYS}" -exec rm -rf {} + 2>/dev/null
 # 2) contact sheets (regenerable from stills: `mv_still --slug <s> --contact`)

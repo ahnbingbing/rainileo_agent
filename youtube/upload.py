@@ -82,6 +82,9 @@ def upload_short(
             raise RuntimeError(
                 f"upload {response['id']} 예약 실패: publishAt이 YouTube에 박히지 않음 "
                 f"(요청 {publish_at_iso}). 슬롯이 조용히 비지 않도록 중단.")
+    # Uploaded: move this video's data/tmp workdir to GCS in the background (never raises).
+    from scripts.archive_tmp import on_uploaded
+    on_uploaded(video_path, response["id"])
     return response
 
 
